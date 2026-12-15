@@ -47,7 +47,7 @@ python scripts/demo.py            # 生成 portfolio-demo.html，加 --force 覆
 
 只读模式，不支持下单。可选云端 AI 和数据提供商可能联网。签名安装包尚待安全审计及发布验收。
 
-[常见问题](FAQ.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [许可状态](LICENSING.md)。
+[常见问题](FAQ.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [MIT 许可证](LICENSE)。
 
 ## 相关项目
 

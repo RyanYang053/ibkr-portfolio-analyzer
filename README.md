@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/RyanYang053/ibkr-portfolio-analyzer/actions/workflows/ci.yml"><img src="https://github.com/RyanYang053/ibkr-portfolio-analyzer/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/python-3.12%2B-3776ab" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/tests-640%2B%20passing-27845d" alt="640+ tests">
   <img src="https://img.shields.io/badge/live%20orders-impossible-555" alt="No order execution">
@@ -144,7 +145,7 @@ scripts/            Fixture HTML report and README card generators
 | Platform and capability matrix | [PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md) |
 | Engineering reference | [ENGINEERING.md](ENGINEERING.md) |
 | Roadmap, vision, changelog | [ROADMAP.md](ROADMAP.md) · [VISION.md](VISION.md) · [CHANGELOG.md](CHANGELOG.md) |
-| License status | [LICENSING.md](LICENSING.md) |
+| License | [MIT](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## Related projects
 
