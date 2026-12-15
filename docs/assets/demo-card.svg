@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Portfolio Analyzer demo snapshot generated from fictional fixture data">
+<rect width="960" height="440" rx="16" fill="#0f1828"/>
+<text x="32" y="44" fill="#e6edf7" font-size="22" font-weight="700">Portfolio Analyzer · demo snapshot</text>
+<text x="32" y="68" fill="#8ea3bf" font-size="13">Fictional fixture account, computed by the real risk engine. Not a performance claim.</text>
+<rect x="32.0" y="88" width="212.0" height="72" rx="10" fill="#17243a" stroke="#2b3d58"/>
+<text x="46.0" y="114" fill="#8ea3bf" font-size="12">Net liquidation</text>
+<text x="46.0" y="144" fill="#e6edf7" font-size="20" font-weight="700">USD 185,673</text>
+<rect x="260.0" y="88" width="212.0" height="72" rx="10" fill="#17243a" stroke="#2b3d58"/>
+<text x="274.0" y="114" fill="#8ea3bf" font-size="12">Unrealized P&amp;L</text>
+<text x="274.0" y="144" fill="#e6edf7" font-size="20" font-weight="700">+26,469</text>
+<rect x="488.0" y="88" width="212.0" height="72" rx="10" fill="#17243a" stroke="#2b3d58"/>
+<text x="502.0" y="114" fill="#8ea3bf" font-size="12">Risk score</text>
+<text x="502.0" y="144" fill="#e6edf7" font-size="20" font-weight="700">35 / 100</text>
+<rect x="716.0" y="88" width="212.0" height="72" rx="10" fill="#17243a" stroke="#2b3d58"/>
+<text x="730.0" y="114" fill="#8ea3bf" font-size="12">HHI · Moderate</text>
+<text x="730.0" y="144" fill="#e6edf7" font-size="20" font-weight="700">0.122</text>
+<text x="32" y="196" fill="#c9d6e8" font-size="14" font-weight="600">Top holdings (invested weight)</text>
+<text x="32" y="227" fill="#e6edf7" font-size="13">QQQ</text>
+<rect x="96" y="215" width="300.0" height="16" rx="4" fill="#4c8dff"/>
+<text x="404.0" y="227" fill="#8ea3bf" font-size="12">20.8%</text>
+<text x="32" y="257" fill="#e6edf7" font-size="13">SPY</text>
+<rect x="96" y="245" width="267.1" height="16" rx="4" fill="#4c8dff"/>
+<text x="371.1" y="257" fill="#8ea3bf" font-size="12">18.5%</text>
+<text x="32" y="287" fill="#e6edf7" font-size="13">MSFT</text>
+<rect x="96" y="275" width="180.3" height="16" rx="4" fill="#4c8dff"/>
+<text x="284.3" y="287" fill="#8ea3bf" font-size="12">12.5%</text>
+<text x="32" y="317" fill="#e6edf7" font-size="13">META</text>
+<rect x="96" y="305" width="128.5" height="16" rx="4" fill="#4c8dff"/>
+<text x="232.5" y="317" fill="#8ea3bf" font-size="12">8.9%</text>
+<text x="32" y="347" fill="#e6edf7" font-size="13">GOOGL</text>
+<rect x="96" y="335" width="116.1" height="16" rx="4" fill="#4c8dff"/>
+<text x="220.1" y="347" fill="#8ea3bf" font-size="12">8.0%</text>
+<text x="32" y="377" fill="#e6edf7" font-size="13">SOXX</text>
+<rect x="96" y="365" width="83.2" height="16" rx="4" fill="#4c8dff"/>
+<text x="187.2" y="377" fill="#8ea3bf" font-size="12">5.8%</text>
+<text x="500" y="196" fill="#c9d6e8" font-size="14" font-weight="600">Sector exposure (gross)</text>
+<rect x="500.0" y="212" width="218.7" height="22" fill="#4c8dff"/>
+<rect x="718.7" y="212" width="79.2" height="22" fill="#36c2a3"/>
+<rect x="797.9" y="212" width="72.5" height="22" fill="#f2b84b"/>
+<rect x="870.4" y="212" width="20.3" height="22" fill="#e86f6f"/>
+<rect x="890.7" y="212" width="18.8" height="22" fill="#a58cff"/>
+<rect x="909.5" y="212" width="18.5" height="22" fill="#5cc8ff"/>
+<rect x="500" y="245" width="12" height="12" rx="2" fill="#4c8dff"/>
+<text x="520" y="256" fill="#e6edf7" font-size="13">Technology · 51.1%</text>
+<rect x="500" y="269" width="12" height="12" rx="2" fill="#36c2a3"/>
+<text x="520" y="280" fill="#e6edf7" font-size="13">Diversified · 18.5%</text>
+<rect x="500" y="293" width="12" height="12" rx="2" fill="#f2b84b"/>
+<text x="520" y="304" fill="#e6edf7" font-size="13">Communication Services · 16.9%</text>
+<rect x="500" y="317" width="12" height="12" rx="2" fill="#e86f6f"/>
+<text x="520" y="328" fill="#e6edf7" font-size="13">Consumer Cyclical · 4.7%</text>
+<rect x="500" y="341" width="12" height="12" rx="2" fill="#a58cff"/>
+<text x="520" y="352" fill="#e6edf7" font-size="13">Consumer Defensive · 4.4%</text>
+<rect x="500" y="365" width="12" height="12" rx="2" fill="#5cc8ff"/>
+<text x="520" y="376" fill="#e6edf7" font-size="13">Financials · 4.3%</text>
+<text x="32" y="418" fill="#f2b84b" font-size="13">3 policy alerts · read-only · no order submission · data stays on your device</text>
+</svg>

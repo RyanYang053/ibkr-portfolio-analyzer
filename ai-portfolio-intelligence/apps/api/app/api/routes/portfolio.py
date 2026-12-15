@@ -731,15 +731,28 @@ def tax_lot_attribution(
     profile = get_investor_profile(active_id, user_id=tenant_user_id(principal))
     jurisdiction = "US" if profile.tax_residency == "US" else "CA" if profile.tax_residency == "Canada" else "OTHER"
 
-    result = build_tax_lot_attribution(
-        active_id,
-        transactions,
-        reporting_currency=account_summary.base_currency,
-        period_start=period_start,
-        period_end=period_end,
-        tax_labeling_jurisdiction=jurisdiction,
-        fx_resolver=make_transaction_fx_resolver(),
-    )
+    try:
+        result = build_tax_lot_attribution(
+            active_id,
+            transactions,
+            reporting_currency=account_summary.base_currency,
+            period_start=period_start,
+            period_end=period_end,
+            tax_labeling_jurisdiction=jurisdiction,
+            fx_resolver=make_transaction_fx_resolver(),
+        )
+    except RuntimeError as exc:
+        # Historical FX for cross-currency lots could not be fetched. Fail with an
+        # explicit, retryable 503 instead of an opaque 500 or a guessed rate.
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "FX_CONVERSION_FAILED",
+                "message": "Historical FX rates needed for cross-currency tax lots are unavailable.",
+                "next_step": "Check your internet connection or import FX rates, then retry.",
+                "trading": "disabled",
+            },
+        ) from exc
     return prepare_professional_response(result, account_summary, account_positions, validation, methodology_id="tax_lot_methodology")
 
 

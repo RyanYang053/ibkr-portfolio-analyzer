@@ -6,19 +6,17 @@ Local-first, read-only portfolio analytics and decision-support for Interactive 
 
 ## Download & install
 
-Portfolio Analyzer ships as a native desktop app for **macOS**, **Windows**, and **Linux**. Grab the
-installer for your platform from the
-[Releases page](https://github.com/RyanYang053/ibkr-portfolio-analyzer/releases):
+Portfolio Analyzer is built as a native desktop app for **macOS**, **Windows** and **Linux**.
+**Signed installers are not published yet**: the [Releases page](https://github.com/RyanYang053/ibkr-portfolio-analyzer/releases)
+will carry them once signing secrets are configured (see [docs/RELEASE_AND_SIGNING.md](docs/RELEASE_AND_SIGNING.md)).
+Until then you can:
 
-- **macOS** — download the `.dmg`, open it, drag **Portfolio Analyzer** to Applications. If the build
-  is unsigned, right-click the app → **Open** the first time to get past Gatekeeper.
-- **Windows** — run the `Portfolio Analyzer_*-setup.exe` (NSIS) installer. If unsigned, click
-  **More info → Run anyway** on the one-time SmartScreen prompt.
-- **Linux** — run the `.AppImage`, or install the `.deb`.
+- **Try the full UI in a browser with demo data:** `python scripts/run_browser_demo.py` (Python deps + Node.js 20+, no Rust).
+- **Build the desktop app yourself:** see [Developer notes](#developer-notes) below (Rust toolchain + PyInstaller).
+- **Download unsigned CI builds:** the Desktop workflow uploads installers as Actions artifacts. Unsigned builds
+  trigger Gatekeeper/SmartScreen prompts; only run builds you produced or trust.
 
-Once configured, the app **updates itself** on launch. Maintainers cut a release by tagging
-`desktop-v*`; see [docs/RELEASE_AND_SIGNING.md](docs/RELEASE_AND_SIGNING.md) for signing + release
-steps. To build locally: `python3 scripts/build-macos-installer.py`.
+Once a signed release exists, the app **updates itself** on launch.
 
 ## Using the app
 
@@ -42,9 +40,10 @@ From `ai-portfolio-intelligence`:
 python3 scripts/desktop_local_smoke.py    # loopback API + session gate + export
 python3 scripts/desktop_restore_smoke.py  # export manifest hashes + restore roundtrip
 python3 scripts/run_personal_desktop.py   # starts API only (no browser UI)
+python3 scripts/run_browser_demo.py       # API + full web UI in your browser, demo data only
 ```
 
-The full interactive UI ships inside the Tauri desktop app. The session token is injected by Rust into the webview and is **not** served by any public HTTP route.
+The full interactive UI ships inside the Tauri desktop app; `run_browser_demo.py` serves the same static UI on 127.0.0.1 for demo mode only. The session token is injected by Rust into the webview and is **not** served by any public HTTP route.
 
 | Capability | Status |
 | --- | --- |

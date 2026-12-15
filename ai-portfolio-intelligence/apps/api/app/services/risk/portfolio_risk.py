@@ -113,13 +113,17 @@ def analyze_portfolio_risk(
                 ),
             )
         )
-    if sector_exposure.get("Technology", 0.0) > limits["max_sector_weight"]:
+    # Every sector is checked against the policy limit, not just Technology.
+    # "Unknown" is excluded because unclassified holdings are not one sector.
+    for sector_name, sector_weight in sorted(sector_exposure.items(), key=lambda item: -item[1]):
+        if sector_name == "Unknown" or sector_weight <= limits["max_sector_weight"]:
+            continue
         alerts.append(
             Alert(
                 alert_type="sector_concentration",
                 severity="high",
                 message=(
-                    f"Technology represents more than {limits['max_sector_weight']:.0f}% "
+                    f"{sector_name} represents more than {limits['max_sector_weight']:.0f}% "
                     "of gross invested exposure."
                 ),
             )
