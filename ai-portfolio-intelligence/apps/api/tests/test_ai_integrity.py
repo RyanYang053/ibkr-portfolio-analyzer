@@ -235,9 +235,12 @@ def test_advanced_risk_does_not_fill_missing_history_with_plausible_defaults():
     assert metrics.conditional_var_95 is None
     assert metrics.data_quality["historical_metrics"] == "insufficient"
     assert metrics.data_quality["cash_flow_ledger"] == "insufficient_history"
+    # Offline (no market-data access) the honest answer is "missing"; it must never be
+    # filled with a plausible default.
     assert metrics.data_quality["security_return_series"] in {
         "sufficient_modeled_current_holdings",
         "partial_modeled_current_holdings",
+        "missing",
     }
     if metrics.correlation_matrix:
         assert all(

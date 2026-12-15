@@ -6,28 +6,40 @@
 
 本地优先的多账户投资组合分析桌面应用：持仓、表现、风险与研究。
 
-[快速开始](#快速开始) · [项目演示](#项目演示) · [功能与运行平台](docs/PLATFORM_SUPPORT.md) · [路线图](ROADMAP.md) · [参与贡献](CONTRIBUTING.md)
+[快速开始](#快速开始) · [功能与运行平台](docs/PLATFORM_SUPPORT.md) · [路线图](ROADMAP.md) · [参与贡献](CONTRIBUTING.md)
 
-## 项目演示
+<p align="center"><img src="docs/assets/demo-card.svg" width="92%" alt="演示快照：由虚构演示账户和真实风险引擎生成"></p>
 
-无需真实券商账户或模型 API Key。打开 [GitHub Actions 演示工作流](https://github.com/RyanYang053/ibkr-portfolio-analyzer/actions/workflows/public-demo.yml)，选择成功的运行，下载 HTML 预览文件；也可按以下命令在本地生成。演示采用合成数据，并非实际收益或完整部署证明。
+**为盈透（IBKR）账户打造的机构级风险与业绩分析工具。本地优先、只读、数据不离开你的电脑。**
+
+- **只读设计**：券商适配器没有任何下单方法，以 `readonly=True` 连接，从不保存 IBKR 密码。
+- **本地优先**：SQLite 存储在本机，API 只监听 127.0.0.1，并使用每次启动生成的会话令牌。
+- **数字可信**：缺少历史、现金流或基准数据时返回 `null` 和原因，绝不填充“看起来合理”的默认值。核心风险指标（波动率、夏普、索提诺、回撤、Beta、Alpha、跟踪误差、信息比率、VaR/ES 等）均由测试与 numpy/scipy 独立实现逐项比对，误差小于 1e-9。
 
 ## 快速开始
+
+无需真实券商账户、API Key 或 Rust 工具链，以下全部使用虚构演示数据。
 
 ```bash
 git clone https://github.com/RyanYang053/ibkr-portfolio-analyzer.git
 cd ibkr-portfolio-analyzer
-python -m venv .venv
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
+pip install -r ai-portfolio-intelligence/apps/api/requirements.txt
 ```
 
-macOS/Linux 使用 `source .venv/bin/activate` 激活环境，Windows PowerShell 使用 `.\.venv\Scripts\Activate.ps1`。
+**方式 A：在浏览器中运行完整应用**（需要 Node.js 20+，首次运行约两分钟构建界面）：
 
 ```bash
-python -m pip install -r ai-portfolio-intelligence/apps/api/requirements.txt
-python scripts/demo.py --output portfolio-demo.html
+python ai-portfolio-intelligence/scripts/run_browser_demo.py
 ```
 
-使用浏览器打开生成的文件。
+在 127.0.0.1 上以演示模式启动分析引擎和仪表盘，使用临时数据目录，并自动打开浏览器。按 `Ctrl+C` 停止。行情和多币种合并等页面需要联网获取公开报价与汇率。
+
+**方式 B：生成单页 HTML 报告**（仅需 Python，可离线）：
+
+```bash
+python scripts/demo.py            # 生成 portfolio-demo.html，加 --force 覆盖
+```
 
 ## 技术文档与限制
 
@@ -35,7 +47,7 @@ python scripts/demo.py --output portfolio-demo.html
 
 只读模式，不支持下单。可选云端 AI 和数据提供商可能联网。签名安装包尚待安全审计及发布验收。
 
-[常见问题](FAQ.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [许可状态](LICENSING.md)。
+[常见问题](FAQ.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [MIT 许可证](LICENSE)。
 
 ## 相关项目
 

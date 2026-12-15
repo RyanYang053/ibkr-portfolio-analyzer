@@ -21,6 +21,8 @@ jobs:
     env:
       GIT_SHA: ${{ github.sha }}
       GITHUB_SHA: ${{ github.sha }}
+      # Keep the live Yahoo Finance integration tests in CI; they are opt-in locally.
+      RUN_LIVE_MARKET_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -1,7 +1,11 @@
+import pytest
+
 from app.schemas.domain import AccountSummary, Position, utc_now
 from app.services.fundamentals.mock_provider import MockFundamentalProvider
 from app.services.market_data.mock_provider import MockMarketDataProvider
 from app.services.risk.history_reconstructor import reconstruct_portfolio_history
+
+pytestmark = pytest.mark.live
 
 
 def test_live_yahoo_finance_connectivity():

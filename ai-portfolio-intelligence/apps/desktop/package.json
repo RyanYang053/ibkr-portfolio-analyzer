@@ -2,6 +2,7 @@
   "name": "@portfolio-intelligence/desktop",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Local-first Portfolio Analyzer desktop shell (Tauri 2)",
   "type": "module",
   "scripts": {

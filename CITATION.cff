@@ -5,3 +5,4 @@ type: software
 authors:
   - name: "IBKR Portfolio Analyzer contributors"
 repository-code: "https://github.com/RyanYang053/ibkr-portfolio-analyzer"
+license: MIT

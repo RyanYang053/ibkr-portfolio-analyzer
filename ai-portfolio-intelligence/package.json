@@ -1,6 +1,7 @@
 {
   "name": "ai-portfolio-intelligence",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "workspaces": [
     "apps/web",
@@ -16,5 +17,10 @@
     "api:test": "cd apps/api && ../../.venv/bin/python -m pytest tests",
     "api:openapi": "cd apps/api && python scripts/export_openapi.py",
     "api:openapi:check": "cd apps/api && python scripts/check_openapi_schema.py"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
   }
 }

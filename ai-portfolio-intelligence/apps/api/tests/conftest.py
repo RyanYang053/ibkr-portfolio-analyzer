@@ -2,6 +2,16 @@ import os
 
 import pytest
 
+
+def pytest_collection_modifyitems(config, items):
+    """Live market-data tests hit Yahoo Finance and are opt-in so the suite is hermetic offline."""
+    if os.environ.get("RUN_LIVE_MARKET_TESTS") == "1":
+        return
+    skip_live = pytest.mark.skip(reason="live market data test; set RUN_LIVE_MARKET_TESTS=1 to run")
+    for item in items:
+        if "live" in item.keywords:
+            item.add_marker(skip_live)
+
 # Force broker mode to default ibkr_readonly for test suite configuration isolation,
 # ensuring developer overrides in local .env do not fail base configuration tests.
 os.environ["BROKER_MODE"] = "ibkr_readonly"
