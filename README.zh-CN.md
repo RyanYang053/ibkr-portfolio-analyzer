@@ -4,9 +4,16 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+<p align="center">
+  <a href="https://github.com/RyanYang053/ibkr-portfolio-analyzer/releases/latest"><img src="https://img.shields.io/github/v/release/RyanYang053/ibkr-portfolio-analyzer?sort=semver" alt="Latest release"></a>
+  <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><img src="https://img.shields.io/badge/live%20demo-open-0969da" alt="Live demo"></a>
+</p>
+
 本地优先的多账户投资组合分析桌面应用：持仓、表现、风险与研究。
 
 [快速开始](#快速开始) · [功能与运行平台](docs/PLATFORM_SUPPORT.md) · [路线图](ROADMAP.md) · [参与贡献](CONTRIBUTING.md)
+
+> **在线演示：** [https://ryanyang053.github.io/ibkr-portfolio-analyzer/](https://ryanyang053.github.io/ibkr-portfolio-analyzer/)。由真实计算引擎在合成数据上生成的静态页面（`scripts/build_pages_site.py`），无需账户、API Key 或服务器。
 
 <p align="center"><img src="docs/assets/demo-card.svg" width="92%" alt="演示快照：由虚构演示账户和真实风险引擎生成"></p>
 

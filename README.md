@@ -11,6 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/RyanYang053/ibkr-portfolio-analyzer/actions/workflows/ci.yml"><img src="https://github.com/RyanYang053/ibkr-portfolio-analyzer/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/RyanYang053/ibkr-portfolio-analyzer/releases/latest"><img src="https://img.shields.io/github/v/release/RyanYang053/ibkr-portfolio-analyzer?sort=semver" alt="Latest release"></a>
+  <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><img src="https://img.shields.io/badge/live%20demo-open-0969da" alt="Live demo"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/python-3.12%2B-3776ab" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/tests-640%2B%20passing-27845d" alt="640+ tests">
@@ -19,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><b>Live demo</b></a> ·
   <a href="#try-it-in-60-seconds">Try it</a> ·
   <a href="#features">Features</a> ·
   <a href="#how-the-numbers-are-checked">Accuracy</a> ·
@@ -28,6 +31,8 @@
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
+
+<p align="center"><sub><b><a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/">Open the live demo</a></b>: a static page built from synthetic data by the real engine (<code>scripts/build_pages_site.py</code>). No account, no API keys, no server.</sub></p>
 
 <p align="center">
   <img src="docs/assets/demo-card.svg" alt="Demo snapshot: holdings, sector exposure, risk score and concentration computed from the fictional demo account" width="92%">
