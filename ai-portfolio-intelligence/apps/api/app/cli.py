@@ -45,7 +45,7 @@ def configure_environment(*, demo: bool, data_dir: str | None = None, port: int 
     return folder
 
 
-def _free_port(preferred: int, host: str) -> int:
+def _free_port(preferred: int) -> int:
     import socket
 
     for candidate in (preferred, 0):
@@ -55,7 +55,7 @@ def _free_port(preferred: int, host: str) -> int:
                 # Windows the same option would share a port that is still in use.)
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
-                probe.bind((host, candidate))
+                probe.bind(("127.0.0.1", candidate))
             except OSError:
                 continue
             return int(probe.getsockname()[1])
@@ -76,7 +76,7 @@ def serve(args: argparse.Namespace) -> int:
         raise SystemExit("PORTFOLIO_ANALYZER_TOKEN must be at least 43 characters. Leave it unset to generate one.")
     in_container = os.environ.get("PORTFOLIO_IN_CONTAINER") == "1"
     bind = "0.0.0.0" if in_container else "127.0.0.1"
-    port = args.port if in_container else _free_port(args.port, bind)
+    port = args.port if in_container else _free_port(args.port)
     folder = configure_environment(demo=args.demo, data_dir=args.data_dir, port=port, token=token)
 
     import uvicorn

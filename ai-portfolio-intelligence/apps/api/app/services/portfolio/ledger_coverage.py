@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from app.core.paths import writable_data_dir
+from app.core.paths import file_name_part, writable_data_dir
 from app.schemas.domain import Transaction
 
 DATA_DIR = writable_data_dir()
@@ -62,8 +62,7 @@ class TransactionLedgerCoverage(BaseModel):
 
 
 def _coverage_path(account_id: str) -> str:
-    safe_id = account_id.replace("/", "_").replace("..", "_")
-    return os.path.join(DATA_DIR, f"ledger_coverage_{safe_id}.json")
+    return os.path.join(DATA_DIR, f"ledger_coverage_{file_name_part(account_id)}.json")
 
 
 def save_ledger_coverage(coverage: TransactionLedgerCoverage) -> TransactionLedgerCoverage:

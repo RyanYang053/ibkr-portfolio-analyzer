@@ -9,7 +9,7 @@ from threading import Lock
 from typing import Optional
 
 from app.core.config import settings
-from app.core.paths import writable_data_dir
+from app.core.paths import file_name_part, writable_data_dir
 from app.schemas.domain import Transaction
 from app.services.broker.base import BrokerAdapter
 from app.services.portfolio.ledger_coverage import (
@@ -24,8 +24,7 @@ _FILE_LOCK = Lock()
 
 
 def _transactions_path(account_id: str) -> str:
-    safe_id = account_id.replace("/", "_").replace("..", "_")
-    return os.path.join(DATA_DIR, f"transactions_{safe_id}.json")
+    return os.path.join(DATA_DIR, f"transactions_{file_name_part(account_id)}.json")
 
 
 def _atomic_write(path: str, payload: list[dict]) -> None:

@@ -74,3 +74,23 @@ def test_restore_refuses_files_that_are_not_backups(data_root, tmp_path):
     with pytest.raises(ValueError, match="unsafe path"):
         restore_desktop_data(plain)
     assert (data_root / "state" / "a.json").exists()
+
+
+@pytest.mark.parametrize("name", ["../../outside", "..\\..\\outside", "/etc/outside", "C:\\outside", "a\x00b"])
+def test_values_from_outside_cannot_leave_the_data_folder(data_root, name):
+    from app.services.portfolio import ledger_coverage, pnl_tracker, transaction_store
+
+    backup = backup_desktop_data(reason=name)
+    assert backup is not None and backup.parent == data_root / "backups"
+    for module, path in (
+        (transaction_store, transaction_store._transactions_path(name)),
+        (ledger_coverage, ledger_coverage._coverage_path(name)),
+        (pnl_tracker, pnl_tracker._history_path(name)),
+    ):
+        assert Path(path).parent == Path(module.DATA_DIR) and "\\" not in Path(path).name
+
+
+def test_ordinary_account_ids_keep_their_file_names():
+    from app.core.paths import file_name_part
+
+    assert [file_name_part(name) for name in ("U1234567", "MOCK-001", "all")] == ["U1234567", "MOCK-001", "all"]

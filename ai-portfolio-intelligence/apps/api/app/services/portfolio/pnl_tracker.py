@@ -6,7 +6,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from app.core.paths import writable_data_dir
+from app.core.paths import file_name_part, writable_data_dir
 from app.schemas.domain import AccountSummary, Position
 
 DATA_DIR = writable_data_dir()
@@ -48,7 +48,7 @@ class PortfolioPnLSnapshot(BaseModel):
 
 
 def _history_path(account_id: Optional[str]) -> str:
-    return os.path.join(DATA_DIR, f"pnl_history_{account_id or 'default'}.json")
+    return os.path.join(DATA_DIR, f"pnl_history_{file_name_part(account_id or 'default')}.json")
 
 
 def _is_demo_mode() -> bool:

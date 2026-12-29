@@ -44,6 +44,7 @@ The first release. If you ran an earlier copy from source, your data in the desk
 - The demo needed the internet and showed errors without it.
 - Notes and AI reports were copied into the source folder.
 - An encrypted backup left a readable copy next to it.
+- File names could be steered outside the data folder by an account id in an imported file or by a backup label.
 - Simultaneous first requests could fail; watchlist entries could share an id.
 - AI reports could not be saved, and an AI key could not be set in the installed app.
 - The installed desktop app lacked the sector data, and on Windows its engine stopped two seconds after the start.

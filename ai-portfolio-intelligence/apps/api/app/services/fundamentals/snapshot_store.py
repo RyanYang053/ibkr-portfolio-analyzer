@@ -8,7 +8,7 @@ from threading import Lock
 from typing import Optional
 
 from app.core.config import settings
-from app.core.paths import writable_data_dir
+from app.core.paths import file_name_part, writable_data_dir
 from app.schemas.domain import FundamentalSnapshot, FundamentalSnapshotRecord
 
 DATA_DIR = writable_data_dir()
@@ -17,8 +17,7 @@ _STATE_NAMESPACE = "fundamental_snapshots"
 
 
 def _store_path(symbol: str) -> str:
-    safe = symbol.upper().replace("/", "_")
-    return os.path.join(DATA_DIR, f"fundamentals_{safe}.json")
+    return os.path.join(DATA_DIR, f"fundamentals_{file_name_part(symbol.upper())}.json")
 
 
 def _record_key(record: FundamentalSnapshotRecord) -> str:

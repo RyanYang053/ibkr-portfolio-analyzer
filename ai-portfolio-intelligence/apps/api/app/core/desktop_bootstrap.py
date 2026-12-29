@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.core.config import is_desktop_local, settings
 from app.core.local_runtime import application_support_dir
+from app.core.paths import file_name_part
 from app.version import __version__
 
 MAX_BACKUPS = 10
@@ -85,7 +86,7 @@ def backup_desktop_data(
     root = portfolio_data_root()
     _checkpoint_sqlite_wal()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backup_path = root / "backups" / f"portfolio-backup-{reason}-{stamp}.zip"
+    backup_path = root / "backups" / f"portfolio-backup-{file_name_part(reason)}-{stamp}.zip"
     with zipfile.ZipFile(backup_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         state_dir = root / "state"
         if state_dir.exists():
