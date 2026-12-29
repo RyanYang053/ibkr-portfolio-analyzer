@@ -20,6 +20,9 @@ A cloud model receives percentages, ratios, names and market prices. **Money amo
 you turn them on for the conversation. A model on your own computer or network receives them by default. Accounts
 appear as "Account 1", "Account 2". The API key is kept in your computer's keychain.
 
+Every service has its own rules for keeping what it receives. The suggested Claude model requires that Anthropic may keep
+requests for 30 days; organizations with zero data retention need to enter another model.
+
 For Ollama, install it, download a model and press *Save and test*:
 
 ```bash
