@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 # Ensure the packaged app package is importable when frozen.
 if getattr(sys, "frozen", False):
@@ -42,26 +43,47 @@ def configure_logging(data_dir: Path) -> None:
     logging.getLogger(__name__).info("Sidecar logging to %s", log_path)
 
 
+def parent_alive_check(pid: int) -> Callable[[], bool]:
+    """A function that tells whether the process still runs."""
+    if sys.platform != "win32":
+
+        def alive() -> bool:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            except PermissionError:
+                return True
+            return True
+
+        return alive
+
+    # On Windows ``os.kill(pid, 0)`` sends Ctrl+C instead of testing the process, and fails for a
+    # healthy one. A handle opened now also stays tied to this process if its id is used again.
+    import ctypes
+    from ctypes import wintypes
+
+    synchronize, wait_timeout = 0x00100000, 0x00000102
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    handle = kernel32.OpenProcess(synchronize, False, pid)
+    return lambda: bool(handle) and kernel32.WaitForSingleObject(handle, 0) == wait_timeout
+
+
 def start_parent_watchdog() -> None:
     raw = os.getenv("LOCAL_PARENT_PID", "").strip()
-    if not raw:
+    if not raw.isdigit():
         return
-    try:
-        parent_pid = int(raw)
-    except ValueError:
-        return
+    alive = parent_alive_check(int(raw))
 
     def _watch() -> None:
-        while True:
+        while alive():
             time.sleep(2.0)
-            try:
-                os.kill(parent_pid, 0)
-            except OSError:
-                logging.getLogger(__name__).warning(
-                    "Parent process %s exited; shutting down sidecar",
-                    parent_pid,
-                )
-                os._exit(0)
+        logging.getLogger(__name__).warning("Parent process %s exited; shutting down sidecar", raw)
+        os._exit(0)
 
     threading.Thread(target=_watch, name="parent-watchdog", daemon=True).start()
 

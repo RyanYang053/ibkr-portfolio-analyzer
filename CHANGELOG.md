@@ -46,7 +46,7 @@ The first release. If you ran an earlier copy from source, your data in the desk
 - An encrypted backup left a readable copy next to it.
 - Simultaneous first requests could fail; watchlist entries could share an id.
 - AI reports could not be saved, and an AI key could not be set in the installed app.
-- The installed desktop app lacked the sector data, and on Windows its window could not reach its own engine.
+- The installed desktop app lacked the sector data, and on Windows its engine stopped two seconds after the start.
 
 ### Removed
 

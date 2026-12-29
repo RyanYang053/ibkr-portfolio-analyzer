@@ -32,7 +32,7 @@ jobs:
           cache: pip
           cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: ruff check app tests ../../../scripts ../../../start.py
+      - run: ruff check app tests scripts ../../scripts ../../../scripts ../../../start.py
       - run: mypy app --explicit-package-bases --follow-imports=skip --cache-dir=/dev/null
       - run: python scripts/check_openapi_schema.py
       - run: python -m pytest tests -q --cov=app --cov-report=term:skip-covered --cov-fail-under=67
@@ -179,6 +179,32 @@ jobs:
           name: web-ui
           path: ai-portfolio-intelligence/apps/web/out
           retention-days: 5
+
+  # What the README tells people to type, on the systems most of them use.
+  start-script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python start.py report --output report.html
+      - run: |
+          python start.py --demo --no-browser &
+          curl --retry 60 --retry-delay 5 --retry-all-errors --silent --fail --output /dev/null http://127.0.0.1:8321/
+          curl --silent --fail "http://127.0.0.1:8321/api/portfolio/summary?account_id=all" | grep net_liquidation
+          curl --silent --fail http://127.0.0.1:8321/risk/ | grep "<title>Risk"
+      - run: python start.py --demo --no-browser --port 8400 & python -c "import time,urllib.request as r; time.sleep(25); print(r.urlopen('http://127.0.0.1:8400/holdings/').status)"
 
   # Every page in three views, the main actions, signing in, and a Flex import in a real browser.
   e2e-authenticated:

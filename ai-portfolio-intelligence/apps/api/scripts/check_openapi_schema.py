@@ -33,7 +33,6 @@ def main() -> int:
         print(f"OpenAPI schema missing required paths: {missing}")
         return 1
     components = schema.get("components", {}).get("schemas", {})
-    position_names = [name for name in components if name == "Position"]
     if "Position" not in components:
         print("OpenAPI schema missing Position component")
         return 1
