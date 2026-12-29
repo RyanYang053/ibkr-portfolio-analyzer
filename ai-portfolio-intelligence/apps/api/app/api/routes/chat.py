@@ -12,7 +12,7 @@ from app.api.auth_deps import Principal, get_current_principal
 from app.api.deps import get_broker_adapter
 from app.core.config import settings
 from app.schemas.domain import Position, utc_now
-from app.services.ai.client import GeminiClient
+from app.services.ai.client import create_ai_client
 from app.services.broker.base import BrokerAdapter
 from app.services.broker.securities import classify_security
 from app.services.fundamentals.providers import get_fundamental_provider
@@ -338,9 +338,9 @@ def chat(
         
     is_mock_fallback = is_demo
 
-    gemini = GeminiClient()
-    if gemini.configured:
-        # Gemini receives a single structured payload with no broker identifiers,
+    ai = create_ai_client()
+    if ai.configured:
+        # The model receives a single structured payload with no broker identifiers,
         # credentials, order data, quantities, or average costs.
         import json
 
@@ -368,8 +368,8 @@ def chat(
         )
 
         try:
-            response_text = gemini.generate_text(prompt, CHAT_SYSTEM_INSTRUCTION, tools=[])
-            web_grounded = gemini.last_grounding_used
+            response_text = ai.generate_text(prompt, CHAT_SYSTEM_INSTRUCTION, tools=[])
+            web_grounded = ai.last_grounding_used
             provenance = {
                 "live_portfolio_data": is_live_portfolio,
                 "live_market_data": is_live_market,
@@ -393,7 +393,7 @@ def chat(
                 "mock_fallback_data": is_demo,
                 "web_grounded_context": False
             }
-            response_text = f"*(Gemini API connection error: {exc})*\n\nHere is a local deterministic research overview for the requested symbols:\n\n" + _fallback_chat_response(payload.message, tagged_contexts, portfolio_summary_text)
+            response_text = f"*(The AI provider failed: {exc})*\n\nHere is what the app calculated itself:\n\n" + _fallback_chat_response(payload.message, tagged_contexts, portfolio_summary_text)
             provenance_badge = (
                 f"\n\n⚡ *Data Provenance: Live Portfolio: {'Yes' if is_live_portfolio else 'No'} | "
                 f"Live Market: {'Yes' if is_live_market else 'No'} | "
@@ -403,7 +403,7 @@ def chat(
             )
             return {"response": response_text + provenance_badge, "provenance": provenance}
 
-    # 4. Fallback when Gemini is not configured
+    # 4. Fallback when no provider is configured
     provenance = {
         "live_portfolio_data": is_live_portfolio,
         "live_market_data": is_live_market,
@@ -411,7 +411,7 @@ def chat(
         "mock_fallback_data": is_demo,
         "web_grounded_context": False
     }
-    response_text = "*(Gemini is not configured; using deterministic analysis only.)*\n\nHere is a local deterministic research overview for your query:\n\n" + _fallback_chat_response(payload.message, tagged_contexts, portfolio_summary_text)
+    response_text = "*(No AI provider is connected, so this is calculated data only. Connect one in Settings to ask free-form questions.)*\n\n" + _fallback_chat_response(payload.message, tagged_contexts, portfolio_summary_text)
     provenance_badge = (
         f"\n\n⚡ *Data Provenance: Live Portfolio: {'Yes' if is_live_portfolio else 'No'} | "
         f"Live Market: {'Yes' if is_live_market else 'No'} | "

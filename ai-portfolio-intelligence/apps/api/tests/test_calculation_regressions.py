@@ -205,3 +205,79 @@ def test_probability_of_profit_is_the_risk_neutral_one():
     assert above == pytest.approx(56.0, abs=0.05)
     below = probability_beyond(100, 100, 0.20, expiry, above=False, risk_free_rate=0.05, today=today)
     assert above is not None and below is not None and above + below == pytest.approx(100, abs=0.11)
+
+
+# --- market data -------------------------------------------------------------------
+
+
+def _yahoo(stamps, closes, adjusted, offset=-18000):
+    quote = {"close": closes, "high": closes, "low": closes, "volume": [1] * len(closes)}
+    result = {"meta": {"gmtoffset": offset}, "timestamp": stamps,
+              "indicators": {"quote": [quote], "adjclose": [{"adjclose": adjusted}]}}
+    return {"chart": {"result": [result]}}
+
+
+@pytest.fixture
+def live_prices(monkeypatch):
+    from app.services.market_data import http_client, provider
+
+    monkeypatch.setattr(provider, "_history_cache", {})
+    monkeypatch.setattr(provider, "_history_failures", {})
+    calls: list[str] = []
+    answer: dict[str, object] = {}
+
+    def fake(url, **_kwargs):
+        calls.append(url)
+        if "error" in answer:
+            raise RuntimeError("offline")
+        return type("Response", (), {"json": lambda self: answer["json"]})()
+
+    monkeypatch.setattr(http_client, "request_with_retry", fake)
+    return provider.MarketDataProvider(allow_mock=False), calls, answer
+
+
+def test_one_download_serves_every_window(live_prices):
+    provider, calls, answer = live_prices
+    base = 1_767_364_200  # 2026-01-02 14:30 UTC
+    stamps = [base + 86_400 * step for step in (0, 3, 4)]
+    answer["json"] = _yahoo(stamps, [10.0, None, 12.0], [9.0, None, 12.0])
+    whole = provider.get_historical_prices("KO", date(2026, 1, 1), date(2026, 1, 31), total_return=True)
+    assert [(row["date"], row["close"]) for row in whole] == [("2026-01-02", 9.0), ("2026-01-06", 12.0)]
+    part = provider.get_historical_prices("KO", date(2026, 1, 5), date(2026, 1, 31))
+    assert [(row["date"], row["close"], row["source"]) for row in part] == [("2026-01-06", 12.0, "live_yahoo_finance")]
+    assert len(calls) == 1
+
+
+def test_asia_pacific_bars_keep_their_local_date(live_prices):
+    provider, _calls, answer = live_prices
+    # Sydney opens at 23:00 UTC the day before.
+    answer["json"] = _yahoo([1_767_567_600], [5.0], [5.0], offset=39_600)
+    rows = provider.get_historical_prices("BHP.AX", date(2026, 1, 1), date(2026, 1, 31))
+    assert rows[0]["date"] == "2026-01-05"
+
+
+def test_failures_are_not_retried_on_every_lookup(live_prices):
+    provider, calls, answer = live_prices
+    answer["error"] = True
+    for _ in range(3):
+        with pytest.raises(RuntimeError, match="unavailable for KO"):
+            provider.get_historical_prices("KO", date(2026, 1, 1), date(2026, 1, 31))
+    assert len(calls) == 1
+
+
+def test_risk_survives_without_market_data(monkeypatch):
+    """Account-based figures must not depend on benchmark prices."""
+    from app.services.demo.accounts import demo_history
+    from app.services.market_data import provider
+
+    monkeypatch.setattr("app.core.config.settings.broker_mode", "mock_ibkr_readonly")
+    adapter = MockIBKRAdapter()
+    summary, positions = adapter.get_account_summary("MOCK-001"), adapter.get_positions("MOCK-001")
+
+    def offline(*_args, **_kwargs):
+        raise RuntimeError("Live price history unavailable")
+
+    monkeypatch.setattr(provider.MarketDataProvider, "get_historical_prices", offline)
+    result = calculate_advanced_risk_metrics(positions, summary, demo_history("MOCK-001"))
+    assert result.sharpe_ratio is not None and result.volatility is not None
+    assert result.portfolio_beta_spy is None and result.factor_exposures == {}

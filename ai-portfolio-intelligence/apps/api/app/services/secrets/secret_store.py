@@ -1,4 +1,4 @@
-"""Application secret store — Flex tokens and encryption keys only."""
+"""Application secret store — Flex tokens, AI keys and encryption keys only."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from app.services.secrets.os_keychain import SecretBackend, default_secret_backe
 ALLOWED_SECRET_KEYS = frozenset(
     {
         "ibkr_flex_token",
+        "ai_api_key",
         "app_encryption_key",
     }
 )

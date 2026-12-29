@@ -36,7 +36,11 @@ def _fetch_factor_return_series(
     provider = MarketDataProvider(allow_mock=allow_mock)
     result: dict[str, dict[str, float]] = {}
     for symbol in symbols:
-        history = provider.get_historical_prices(symbol, start_date, end_date, total_return=True)
+        try:
+            history = provider.get_historical_prices(symbol, start_date, end_date, total_return=True)
+        except (RuntimeError, KeyError):
+            # Without a proxy's prices the model is withheld by its own coverage check.
+            history = []
         closes = {str(item["date"]): float(item["close"]) for item in history if item.get("close")}
         result[symbol] = _daily_returns_from_closes(closes)
     return result

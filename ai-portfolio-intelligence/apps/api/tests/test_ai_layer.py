@@ -30,7 +30,6 @@ def test_stock_prompt_enforces_evidence_and_no_trading_language():
 def test_stock_report_falls_back_without_gemini_key_and_keeps_disclaimer(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr("app.services.ai.client.settings.gemini_api_key", None)
-    monkeypatch.setattr("app.services.ai.client._runtime_api_key", None)
     adapter = MockIBKRAdapter()
     position = next(position for position in adapter.get_positions("MOCK-001") if position.symbol == "MSFT")
 

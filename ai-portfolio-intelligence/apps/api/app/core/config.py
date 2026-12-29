@@ -38,7 +38,6 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
     gemini_model: str = "gemini-2.5-flash"
     ai_timeout_seconds: float = 60.0
-    allow_mock_options_strategy: bool = False
     # Lets the test suite use the synthetic demo market without switching broker mode.
     allow_synthetic_market_data: bool = False
     risk_free_rate_annual: float = 0.0

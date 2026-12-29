@@ -1,7 +1,14 @@
-ruff==0.9.6
-mypy==1.14.1
+# Tests, linting and type checks. Install together with requirements.txt.
+pytest==9.2.0
+pytest-cov==7.1.0
+hypothesis==6.179.0
+ruff==0.17.8
+mypy==2.5.0
 types-python-dateutil==2.9.0.20241206
-pytest-cov==6.0.0
-hypothesis==6.124.1
-pip-audit==2.7.3
-statsmodels==0.14.4
+statsmodels==0.15.0
+anthropic==2.25.0
+# Only the optional Postgres backend and its migrations need these.
+psycopg[binary]==3.3.11
+alembic==1.20.1
+# Optional option-pricing cross-check; install it where a wheel exists.
+# QuantLib

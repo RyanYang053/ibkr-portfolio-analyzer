@@ -451,10 +451,7 @@ def solve_min_variance_with_constraints(
         cp.Minimize(cp.quad_form(weights, sigma)),
         build_cvxpy_constraints(weights, constraints, aux_out=aux),
     )
-    try:
-        problem.solve(solver=cp.OSQP, warm_start=True)
-    except Exception:
-        problem.solve()
+    _solve(problem)
     if weights.value is None or problem.status not in {"optimal", "optimal_inaccurate"}:
         return None, {"status": problem.status or "solver_failed"}
     lot_meta = _lot_sell_metadata(aux)
@@ -466,6 +463,20 @@ def solve_min_variance_with_constraints(
     if finalized is None:
         return None, metadata
     return finalized, {"status": problem.status, **metadata, **lot_meta}
+
+
+def _solve(problem: Any) -> None:
+    """Solve to full accuracy.
+
+    CLARABEL is an interior-point method, exact for both the linear (CVaR) and quadratic
+    (variance) problems here. First-order solvers stop at an iteration limit on them.
+    """
+    import cvxpy as cp
+
+    try:
+        problem.solve(solver=cp.CLARABEL)
+    except cp.SolverError:
+        problem.solve()
 
 
 def solve_cvar_weights(
@@ -539,10 +550,7 @@ def solve_cvar_weights(
         cp.Minimize(var + (1.0 / ((1.0 - alpha) * scenarios)) * cp.sum(tail_losses)),
         constraints,
     )
-    try:
-        problem.solve(solver=cp.OSQP, warm_start=True)
-    except Exception:
-        problem.solve()
+    _solve(problem)
     if weights.value is None or problem.status not in {"optimal", "optimal_inaccurate"}:
         return None, {"status": problem.status or "solver_failed"}
     lot_meta = _lot_sell_metadata(aux)
@@ -624,10 +632,7 @@ def solve_mean_variance_with_constraints(
     aux: dict[str, Any] = {}
     constraints = build_cvxpy_constraints(weights, constraint_set, aux_out=aux)
     problem = cp.Problem(cp.Maximize(mu @ weights - 0.5 * cp.quad_form(weights, sigma)), constraints)
-    try:
-        problem.solve(solver=cp.OSQP, warm_start=True)
-    except Exception:
-        problem.solve()
+    _solve(problem)
     if weights.value is None or problem.status not in {"optimal", "optimal_inaccurate"}:
         return None, {"status": problem.status or "solver_failed"}
     lot_meta = _lot_sell_metadata(aux)

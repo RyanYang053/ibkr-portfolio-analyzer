@@ -64,7 +64,7 @@ def list_reports(
         # Build markdown text for the cached AI memo
         md_lines = [
             f"# {cached.get('title', 'AI Daily Portfolio Memo')}",
-            f"**Provider**: {cached.get('provider', 'gemini')}",
+            f"**Provider**: {cached.get('provider', 'deterministic')}",
             "",
             "## Summary",
             cached.get("portfolio_summary", ""),

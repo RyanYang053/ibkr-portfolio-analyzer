@@ -41,6 +41,7 @@ from app.core.local_runtime import load_local_runtime_from_env
 from app.core.request_context import activate_request_context, clear_request_context
 from app.middleware.local_session import LocalSessionMiddleware
 from app.services.scheduler import run_background_scheduler
+from app.version import __version__
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -84,8 +85,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
-    summary="Read-only AI portfolio intelligence and research API.",
+    version=__version__,
+    summary="Read-only portfolio analytics for Interactive Brokers accounts.",
     lifespan=lifespan,
 )
 

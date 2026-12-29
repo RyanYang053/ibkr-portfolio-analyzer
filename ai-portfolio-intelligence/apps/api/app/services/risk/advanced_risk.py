@@ -537,10 +537,10 @@ def _stress_tests(positions: list[Position], summary: Any, total_value: float) -
 
     reporting_currency = str(getattr(summary, "base_currency", "USD") or "USD")
     scenarios = [
-        ("Illustrative pandemic-style equity shock", "Broad equities -30%; speculative assets -45%.", -30.0, -45.0, -90.0),
-        ("Illustrative inflation and rate shock", "Broad equities -20%; technology -33%; speculative assets -55%.", -20.0, -55.0, -75.0),
-        ("Illustrative technology valuation shock", "Technology -75%; broad equities -50%; speculative assets -85%.", -50.0, -85.0, -95.0),
-        ("Illustrative systemic credit shock", "Broad equities -45%; speculative assets -65%.", -45.0, -65.0, -85.0),
+        ("Pandemic-style equity shock", "Broad equities -30%; speculative assets -45%.", -30.0, -45.0, -90.0),
+        ("Inflation and rate shock", "Broad equities -20%; technology -33%; speculative assets -55%.", -20.0, -55.0, -75.0),
+        ("Technology valuation shock", "Technology -75%; broad equities -50%; speculative assets -85%.", -50.0, -85.0, -95.0),
+        ("Systemic credit shock", "Broad equities -45%; speculative assets -65%.", -45.0, -65.0, -85.0),
     ]
     results: list[StressScenario] = []
     excluded: list[str] = []

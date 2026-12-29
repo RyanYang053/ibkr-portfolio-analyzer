@@ -7,7 +7,7 @@ from typing import Any
 from app.core.config import settings
 from app.core.product_contract import DecisionOutcome
 from app.schemas.domain import DISCLAIMER, AccountSummary, AIReport, Position, Provenance, utc_now
-from app.services.ai.client import GeminiClient
+from app.services.ai.client import AIClient, create_ai_client
 from app.services.ai.prompt_templates import (
     OPTIONS_STRATEGY_RESPONSE_SCHEMA,
     STOCK_ANALYSIS_RESPONSE_SCHEMA,
@@ -122,8 +122,8 @@ def generate_daily_portfolio_memo(
     report_json = {
         "title": "Daily Portfolio Memo",
         "portfolio_summary": f"Portfolio net liquidation is {summary.net_liquidation:.2f} {summary.base_currency}.",
-        "macro_outlook": "Macro analysis requires Gemini connection to perform live economic updates and news grounding.",
-        "sector_dynamics": "Sector dynamics and trends are analyzed in real-time when the AI provider is active.",
+        "macro_outlook": "No macro commentary: an AI provider is not configured.",
+        "sector_dynamics": "No sector commentary: an AI provider is not configured.",
         "rebalancing_analysis": rebalancing_text,
         "suitability_and_compliance": suitability_text,
         "largest_contributors": contributors,
@@ -194,7 +194,7 @@ def generate_daily_portfolio_memo(
 
 def generate_stock_research_report(
     position: Position,
-    client: GeminiClient | None = None,
+    client: AIClient | None = None,
     *,
     user_id: str = "local-dev",
     account_id: str | None = None,
@@ -204,7 +204,7 @@ def generate_stock_research_report(
     score_interpretation = build_recommendation(position)
     packet = _decision_packet_for_position(position, account_id or position.account_id or "default")
     context = _build_context(position, score, score_interpretation, user_id=user_id)
-    gemini = client or GeminiClient()
+    ai = client or create_ai_client()
     prompt = build_stock_analysis_prompt(position=context, score=None, recommendation=None)
 
     from app.services.ai.report_cache import set_cached_report
@@ -214,9 +214,9 @@ def generate_stock_research_report(
     is_live_market = not is_demo and _context_has_live_market_data(context)
     is_mock_fallback = is_demo
 
-    if gemini.configured:
+    if ai.configured:
         try:
-            report = gemini.generate_json(prompt, response_schema=STOCK_ANALYSIS_RESPONSE_SCHEMA)
+            report = ai.generate_json(prompt, response_schema=STOCK_ANALYSIS_RESPONSE_SCHEMA)
             report.setdefault("symbol", position.symbol)
             report.setdefault("company", position.company_name)
             report.setdefault("final_score", score.final_score)
@@ -224,13 +224,13 @@ def generate_stock_research_report(
             report.setdefault("confidence", score.confidence)
             report.setdefault("human_review_required", True)
             report.setdefault("disclaimer", DISCLAIMER)
-            report["provider"] = f"gemini:{gemini.model}"
+            report["provider"] = f"{ai.provider}:{ai.model}"
             report["provenance"] = {
                 "live_portfolio_data": is_live_portfolio,
                 "live_market_data": is_live_market,
                 "cached_data": False,
                 "mock_fallback_data": is_mock_fallback,
-                "web_grounded_context": gemini.last_grounding_used
+                "web_grounded_context": ai.last_grounding_used
             }
             sanitized = _sanitize_ai_report(report, position, score, score_interpretation, context, user_id=user_id)
             sanitized = _attach_authoritative_decision(sanitized, packet)
@@ -281,7 +281,7 @@ def generate_stock_research_report(
 def generate_ai_portfolio_memo(
     summary: AccountSummary,
     positions: list[Position],
-    client: GeminiClient | None = None,
+    client: AIClient | None = None,
     *,
     user_id: str = "local-dev",
     calculation_run_ids: list[str] | None = None,
@@ -312,7 +312,7 @@ def generate_ai_portfolio_memo(
             )
         else:
             recommendations.append(score_rec)
-    gemini = client or GeminiClient()
+    ai = client or create_ai_client()
     prompt = build_portfolio_memo_prompt(
         summary=summary,
         positions=positions,
@@ -327,19 +327,19 @@ def generate_ai_portfolio_memo(
     is_live_market = not is_demo
     is_mock_fallback = is_demo
 
-    if gemini.configured:
+    if ai.configured:
         try:
-            report = gemini.generate_json(prompt)
+            report = ai.generate_json(prompt)
             report.setdefault("title", "AI Daily Portfolio Memo")
             report.setdefault("human_review_required", True)
             report.setdefault("disclaimer", DISCLAIMER)
-            report["provider"] = f"gemini:{gemini.model}"
+            report["provider"] = f"{ai.provider}:{ai.model}"
             report["provenance"] = {
                 "live_portfolio_data": is_live_portfolio,
                 "live_market_data": is_live_market,
                 "cached_data": False,
                 "mock_fallback_data": is_mock_fallback,
-                "web_grounded_context": gemini.last_grounding_used,
+                "web_grounded_context": ai.last_grounding_used,
                 "calculation_run_ids": calculation_run_ids or [],
             }
             from app.services.guardrails.engine import append_compliance_disclaimer
@@ -705,7 +705,7 @@ def _min_confidence(value: str, cap: str) -> str:
 def generate_options_strategy_report(
     position: Position,
     technicals: dict[str, Any] | None,
-    client: GeminiClient | None = None,
+    client: AIClient | None = None,
     cash_available: float = 15000.0,
     account_type: str = "Margin",
     account_currency: str | None = None,
@@ -719,7 +719,7 @@ def generate_options_strategy_report(
         generate_mock_options_chain,
         probability_beyond,
     )
-    gemini = client or GeminiClient()
+    ai = client or create_ai_client()
     score_rec = build_recommendation(position)
     packet = _decision_packet_for_position(position, position.account_id or "default")
     authoritative_action = packet.get("action") or score_rec.action
@@ -782,8 +782,8 @@ def generate_options_strategy_report(
     if technicals and isinstance(technicals, dict) and technicals.get("trend_classification"):
         trend_str = str(technicals["trend_classification"])
 
-    # Deterministic economics are always available when a chain exists.
-    if not gemini.configured:
+    # The calculated strategies need no model. AI can only add commentary to them.
+    def calculated_report() -> dict[str, Any]:
         from app.services.options.contract_filters import OptionLiquidityPolicy
         from app.services.options.deterministic_report import (
             _relaxed_policy_for_demo,
@@ -833,19 +833,10 @@ def generate_options_strategy_report(
                 volatility=atm.implied_volatility,
                 right=atm.right,
             )
-        if not settings.allow_mock_options_strategy and is_demo:
-            return _attach_authoritative_decision(
-                _fallback_options_report(
-                    position.symbol,
-                    position.market_price,
-                    "Gemini API key is not configured.",
-                    is_live_portfolio,
-                    is_live_market,
-                    is_mock_fallback,
-                ),
-                packet,
-            )
         return _attach_authoritative_decision(deterministic, packet)
+
+    if not ai.configured:
+        return calculated_report()
 
     # 2. Build the LLM prompt using prevalidated candidates
     from app.services.options.contract_filters import OptionLiquidityPolicy
@@ -878,7 +869,7 @@ def generate_options_strategy_report(
     )
 
     try:
-        report = gemini.generate_json(prompt, response_schema=OPTIONS_STRATEGY_RESPONSE_SCHEMA)
+        report = ai.generate_json(prompt, response_schema=OPTIONS_STRATEGY_RESPONSE_SCHEMA)
         
         contract_by_symbol = {contract.symbol: contract for contract in chain}
         from datetime import datetime, timezone
@@ -1084,7 +1075,7 @@ def generate_options_strategy_report(
             "market_sentiment": report.get("market_sentiment", "Educational market analysis active."),
             "human_review_required": True,
             "disclaimer": report.get("disclaimer", "Disclaimer: This options analysis is for educational purposes only."),
-            "provider": f"gemini:{gemini.model}",
+            "provider": f"{ai.provider}:{ai.model}",
             "asOf": utc_now().isoformat(),
             "dataSource": "Mock" if is_demo else (chain_source if not live_chain_unavailable else "Unavailable"),
             "isMock": is_demo,
@@ -1096,77 +1087,15 @@ def generate_options_strategy_report(
                 "live_market_data": is_live_market,
                 "cached_data": False,
                 "mock_fallback_data": is_mock_fallback,
-                "web_grounded_context": gemini.last_grounding_used,
+                "web_grounded_context": ai.last_grounding_used,
                 "options_chain_source": chain_source if not is_demo else "Mock",
                 "quantlib_benchmark": quantlib_check,
             }
         },
             packet,
         )
-    except Exception as exc:
-        if not is_demo:
-            from fastapi import HTTPException
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "code": "OPTIONS_ANALYSIS_UNAVAILABLE",
-                    "message": str(exc),
-                },
-            ) from exc
-        if not settings.allow_mock_options_strategy:
-            from fastapi import HTTPException
-            raise HTTPException(
-                status_code=503,
-                detail=f"Options strategy generation failed in production: {exc}",
-            ) from exc
-        return _fallback_options_report(position.symbol, position.market_price, f"Gemini error: {exc}", is_live_portfolio, is_live_market, is_mock_fallback)
-
-
-def _fallback_options_report(symbol: str, price: float, error_msg: str, is_live_portfolio: bool, is_live_market: bool, is_mock_fallback: bool) -> dict[str, Any]:
-    from datetime import date, timedelta
-
-    from app.schemas.domain import utc_now
-    expiry = date.today() + timedelta(days=30)
-    strike = round(price / 5.0) * 5.0 if price > 0 else 100.0
-    premium = round(price * 0.02, 2) if price > 0 else 2.50
-    return {
-        "symbol": symbol.upper(),
-        "stock_price": price,
-        "implied_volatility": 0.30 if is_mock_fallback else None,
-        "iv_percentile": 50 if is_mock_fallback else None,
-        "implied_move_percent": 5.0 if is_mock_fallback else None,
-        "strategies": [
-            {
-                "name": "Covered Call (Educational Candidate)",
-                "type": "income",
-                "expiration": expiry.isoformat(),
-                "strikes": f"Sell ${strike:.2f} Call",
-                "net_credit_debit": premium,
-                "max_profit": f"${premium * 100:.2f} (premium) + ${(strike - price) * 100:.2f} (upside cap)" if strike > price else f"${premium * 100:.2f}",
-                "max_loss": f"${(price - premium) * 100:.2f} (stock drops to zero)",
-                "breakeven": round(price - premium, 2),
-                "probability_of_profit": None,
-                "rationale": f"Simulated Covered Call strategy candidate due to live API fallback: {error_msg}.",
-                "eligible": False,
-                "eligibility_reason": "Ineligible for Covered Call: You own 0 shares. (minimum 100 shares required)"
-            }
-        ],
-        "market_sentiment": f"System active in fallback mode. Status: {error_msg}",
-        "human_review_required": True,
-        "disclaimer": "This options strategy is simulated fallback data. Configure your Gemini API key to enable live options strategy generation.",
-        "provider": "deterministic_fallback",
-        "asOf": utc_now().isoformat(),
-        "dataSource": "Mock",
-        "isMock": True,
-        "quoteDelaySeconds": 15,
-        "warnings": ["Simulated data — not suitable for trading decisions.", f"Fallback active: {error_msg}"],
-        "provenance": {
-            "live_portfolio_data": is_live_portfolio,
-            "live_market_data": False,
-            "cached_data": False,
-            "mock_fallback_data": True,
-            "web_grounded_context": False
-        }
-    }
-
-
+    except Exception as exc:  # noqa: BLE001 - a failed model call must not hide the calculations
+        report = calculated_report()
+        report["provider_error"] = str(exc)
+        report["warnings"] = [f"AI commentary failed: {exc}", *report.get("warnings", [])]
+        return report

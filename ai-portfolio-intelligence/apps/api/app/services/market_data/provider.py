@@ -2,10 +2,83 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import time
+from datetime import date, datetime, timedelta, timezone
+from threading import Lock
 from typing import Any
+from urllib.parse import quote
 
 from app.core.config import settings
+
+HISTORY_TTL_SECONDS = 30 * 60
+FAILURE_TTL_SECONDS = 60
+MIN_HISTORY_DAYS = 800
+# One page asks for the same series several times (risk, benchmark, factors), so each symbol
+# is downloaded once and sliced. Failures are remembered briefly, which keeps the app
+# responsive without a connection.
+_history_cache: dict[str, tuple[float, date, list[dict[str, Any]]]] = {}
+_history_failures: dict[str, float] = {}
+_history_lock = Lock()
+
+
+def _live_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
+    now = time.monotonic()
+    with _history_lock:
+        cached = _history_cache.get(symbol)
+        if cached and cached[0] > now and cached[1] <= start_date:
+            return cached[2]
+        if _history_failures.get(symbol, 0.0) > now:
+            raise RuntimeError(f"Live price history unavailable for {symbol}")
+    first = min(start_date, date.today() - timedelta(days=MIN_HISTORY_DAYS))
+    try:
+        rows = _download_history(symbol, first)
+    except Exception as exc:
+        with _history_lock:
+            _history_failures[symbol] = time.monotonic() + FAILURE_TTL_SECONDS
+        raise RuntimeError(f"Live price history unavailable for {symbol}") from exc
+    with _history_lock:
+        _history_cache[symbol] = (time.monotonic() + HISTORY_TTL_SECONDS, first, rows)
+        _history_failures.pop(symbol, None)
+    return rows
+
+
+def _download_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
+    from app.services.market_data.http_client import request_with_retry
+
+    begin = int(datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc).timestamp())
+    finish = int(datetime.now(timezone.utc).timestamp()) + 86_400
+    url = (
+        f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}"
+        f"?period1={begin}&period2={finish}&interval=1d"
+    )
+    result = request_with_retry(url, timeout=5.0).json()["chart"]["result"][0]
+    # Bars are stamped at the exchange's opening time; its offset gives the local date.
+    offset = int(result.get("meta", {}).get("gmtoffset") or 0)
+    stamps = result["timestamp"]
+    bars = result["indicators"]["quote"][0]
+    adjusted = (result["indicators"].get("adjclose") or [{}])[0].get("adjclose") or [None] * len(stamps)
+
+    def column(name: str) -> list[float | None]:
+        values = bars.get(name) or [None] * len(stamps)
+        return [float(value) if value is not None else None for value in values]
+
+    rows = [
+        {
+            "date": datetime.fromtimestamp(stamp + offset, tz=timezone.utc).date().isoformat(),
+            "close": close,
+            "adjclose": float(adjusted_close) if adjusted_close is not None else None,
+            "volume": volume,
+            "high": high,
+            "low": low,
+        }
+        for stamp, close, adjusted_close, volume, high, low in zip(
+            stamps, column("close"), adjusted, column("volume"), column("high"), column("low"), strict=False
+        )
+        if close is not None
+    ]
+    if not rows:
+        raise RuntimeError(f"No prices returned for {symbol}")
+    return rows
 
 
 def synthetic_data_enabled() -> bool:
@@ -52,50 +125,20 @@ class MarketDataProvider:
         total_return: bool = False,
     ) -> list[dict[str, float | str]]:
         if not self.allow_mock:
-            from datetime import datetime, timezone
-
-            from app.services.market_data.http_client import filter_rows_by_date, request_with_retry
-
-            period1 = int(datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc).timestamp())
-            period2 = int(
-                datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc).timestamp()
-            )
-            url = (
-                f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.upper()}"
-                f"?period1={period1}&period2={period2}&interval=1d"
-            )
-            try:
-                response = request_with_retry(url, timeout=5.0)
-                data = response.json()
-                result = data["chart"]["result"][0]
-                timestamps = result["timestamp"]
-                indicators = result.get("indicators", {})
-                adj = indicators.get("adjclose", [{}])[0].get("adjclose", [])
-                closes = indicators.get("quote", [{}])[0].get("close", [])
-                series = adj if total_return and any(value is not None for value in adj) else closes
-                label = "live_yahoo_adjclose" if series is adj else "live_yahoo_finance"
-                quote = indicators.get("quote", [{}])[0]
-                volumes = quote.get("volume", [])
-                highs = quote.get("high", [])
-                lows = quote.get("low", [])
-
-                prices = []
-                for ts, close, volume, high, low in zip(timestamps, series, volumes, highs, lows, strict=False):
-                    if close is not None:
-                        date_str = datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat()
-                        row = {"date": date_str, "close": float(close), "source": label}
-                        if volume is not None:
-                            row["volume"] = float(volume)
-                        if high is not None:
-                            row["high"] = float(high)
-                        if low is not None:
-                            row["low"] = float(low)
-                        prices.append(row)
-                if prices:
-                    return filter_rows_by_date(prices, start_date, end_date)
-            except Exception as exc:
-                raise RuntimeError(f"Live price history unavailable for {symbol.upper()}") from exc
-            raise RuntimeError(f"Live price history unavailable for {symbol.upper()}")
+            rows = _live_history(symbol.upper(), start_date)
+            series = "adjclose" if total_return and any(row["adjclose"] is not None for row in rows) else "close"
+            source = "live_yahoo_adjclose" if series == "adjclose" else "live_yahoo_finance"
+            start, end = start_date.isoformat(), end_date.isoformat()
+            prices: list[dict[str, float | str]] = []
+            for row in rows:
+                value = row[series]
+                if value is None or not start <= str(row["date"]) <= end:
+                    continue
+                extras = {name: row[name] for name in ("volume", "high", "low") if row[name] is not None}
+                prices.append({"date": row["date"], "close": value, "source": source, **extras})
+            if not prices:
+                raise RuntimeError(f"Live price history unavailable for {symbol.upper()}")
+            return prices
 
         from app.services.demo.market import price_history
 

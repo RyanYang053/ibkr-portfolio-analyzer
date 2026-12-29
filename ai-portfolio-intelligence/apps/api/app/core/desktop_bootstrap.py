@@ -11,6 +11,7 @@ from pathlib import Path
 
 from app.core.config import is_desktop_local, settings
 from app.core.local_runtime import application_support_dir
+from app.version import __version__
 
 MAX_BACKUPS = 10
 
@@ -96,7 +97,7 @@ def backup_desktop_data(
             "reason": reason,
             "created_at": stamp,
             "deployment_mode": str(settings.deployment_mode),
-            "app_version": "0.1.0",
+            "app_version": __version__,
             "persistence_backend": settings.persistence_backend,
         }
         archive.writestr("backup-meta.json", json.dumps(meta, indent=2, sort_keys=True))
@@ -117,7 +118,7 @@ def export_desktop_archive() -> Path:
     files: list[dict[str, object]] = []
     manifest: dict[str, object] = {
         "schema_version": 1,
-        "application_version": "0.1.0",
+        "application_version": __version__,
         "commit_sha": os.getenv("GIT_SHA", "unknown"),
         "created_at": stamp,
         "deployment_mode": "desktop_local",

@@ -4,19 +4,54 @@
       "AIConfigureRequest": {
         "properties": {
           "api_key": {
-            "minLength": 10,
-            "title": "Api Key",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
           },
           "model": {
-            "default": "gemini-2.5-flash",
-            "title": "Model",
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "default": "gemini",
+            "enum": [
+              "ollama",
+              "openai",
+              "anthropic",
+              "gemini"
+            ],
+            "title": "Provider",
             "type": "string"
           }
         },
-        "required": [
-          "api_key"
-        ],
         "title": "AIConfigureRequest",
         "type": "object"
       },
@@ -410,6 +445,7 @@
           },
           "records": {
             "items": {
+              "additionalProperties": true,
               "type": "object"
             },
             "title": "Records",
@@ -701,6 +737,7 @@
       "GoalFeasibility": {
         "properties": {
           "assumptions": {
+            "additionalProperties": true,
             "title": "Assumptions",
             "type": "object"
           },
@@ -769,6 +806,7 @@
           },
           "evidence": {
             "items": {
+              "additionalProperties": true,
               "type": "object"
             },
             "title": "Evidence",
@@ -806,10 +844,12 @@
         "description": "Security-workspace Overview (plan \u00a75.1) \u2014 works for owned and unowned names.\n\nEach section carries its own status so a missing sub-source degrades that\nsection rather than fabricating a value or failing the whole page (\u00a715.3).",
         "properties": {
           "data_quality": {
+            "additionalProperties": true,
             "title": "Data Quality",
             "type": "object"
           },
           "decision": {
+            "additionalProperties": true,
             "title": "Decision",
             "type": "object"
           },
@@ -817,10 +857,12 @@
             "$ref": "#/components/schemas/InstrumentRecord"
           },
           "market": {
+            "additionalProperties": true,
             "title": "Market",
             "type": "object"
           },
           "position": {
+            "additionalProperties": true,
             "title": "Position",
             "type": "object"
           },
@@ -989,6 +1031,7 @@
             "type": "integer"
           },
           "data_quality": {
+            "additionalProperties": true,
             "title": "Data Quality",
             "type": "object"
           },
@@ -1015,6 +1058,7 @@
       "InvestmentPolicy": {
         "properties": {
           "constraints": {
+            "additionalProperties": true,
             "title": "Constraints",
             "type": "object"
           },
@@ -1732,6 +1776,7 @@
             "title": "As Of"
           },
           "data_quality": {
+            "additionalProperties": true,
             "title": "Data Quality",
             "type": "object"
           },
@@ -3071,9 +3116,9 @@
     }
   },
   "info": {
-    "summary": "Read-only AI portfolio intelligence and research API.",
+    "summary": "Read-only portfolio analytics for Interactive Brokers accounts.",
     "title": "Portfolio Analyzer",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3276,7 +3321,29 @@
       }
     },
     "/ai/configure": {
+      "delete": {
+        "operationId": "disable_ai_ai_configure_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disable Ai Ai Configure Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disable Ai",
+        "tags": [
+          "ai-research"
+        ]
+      },
       "post": {
+        "description": "Choose the AI provider. The key is stored in the OS keychain and never returned.",
         "operationId": "configure_ai_ai_configure_post",
         "requestBody": {
           "content": {
@@ -3293,6 +3360,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Configure Ai Ai Configure Post",
                   "type": "object"
                 }
@@ -3325,6 +3393,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Schedule Ai Schedule Get",
                   "type": "object"
                 }
@@ -3355,6 +3424,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Schedule Ai Schedule Put",
                   "type": "object"
                 }
@@ -3445,6 +3515,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Ai Status Ai Status Get",
                   "type": "object"
                 }
@@ -3454,6 +3525,30 @@
           }
         },
         "summary": "Ai Status",
+        "tags": [
+          "ai-research"
+        ]
+      }
+    },
+    "/ai/test": {
+      "post": {
+        "description": "Send one harmless prompt (no portfolio data) to check the connection.",
+        "operationId": "test_ai_ai_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Test Ai Ai Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Ai",
         "tags": [
           "ai-research"
         ]
@@ -3478,6 +3573,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Read Thesis Ai Thesis  Symbol  Get",
                   "type": "object"
                 }
@@ -3529,6 +3625,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Write Thesis Ai Thesis  Symbol  Put",
                   "type": "object"
                 }
@@ -3664,6 +3761,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Settings App Settings Get",
                   "type": "object"
                 }
@@ -3697,6 +3795,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Read Setting App Settings  Key  Get",
                   "type": "object"
                 }
@@ -3748,6 +3847,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Write Setting App Settings  Key  Put",
                   "type": "object"
                 }
@@ -3941,6 +4041,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Configure Readonly Broker Configure Readonly Post",
                   "type": "object"
                 }
@@ -3974,6 +4075,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Import Flex File Broker Flex Import Post",
                   "type": "object"
                 }
@@ -3997,6 +4099,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Delete Imported Broker Flex Imported Delete",
                   "type": "object"
                 }
@@ -4029,6 +4132,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Save Flex Query Id Broker Flex Query Id Put",
                   "type": "object"
                 }
@@ -4061,6 +4165,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Flex Status Broker Flex Status Get",
                   "type": "object"
                 }
@@ -4084,6 +4189,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Sync Flex Service Broker Flex Sync Post",
                   "type": "object"
                 }
@@ -4131,6 +4237,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Sync Readonly Broker Sync Readonly Post",
                   "type": "object"
                 }
@@ -4171,6 +4278,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Replacement Universe Construction Replacement Universe Get",
                   "type": "object"
                 }
@@ -4221,6 +4329,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Construction Scenarios Construction Scenarios Get",
                   "type": "object"
                 }
@@ -4271,6 +4380,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Data Health Overview Data Health Get",
                   "type": "object"
                 }
@@ -4303,6 +4413,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Data Health Database Data Health Database Get",
                   "type": "object"
                 }
@@ -4335,6 +4446,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Evidence Filter Data Health Evidence Filter Post",
                   "type": "object"
                 }
@@ -4366,6 +4478,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": true,
                 "title": "Body",
                 "type": "object"
               }
@@ -4378,6 +4491,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Outcome Attribution Data Health Outcome Attribution Post",
                   "type": "object"
                 }
@@ -4420,6 +4534,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Point In Time Check Data Health Point In Time Post",
                   "type": "object"
                 }
@@ -4470,6 +4585,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Walk Forward Data Health Walk Forward Get",
                   "type": "object"
                 }
@@ -4512,6 +4628,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Walk Forward Evaluate Data Health Walk Forward Evaluate Post",
                   "type": "object"
                 }
@@ -4571,6 +4688,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Decision History Decisions History  Instrument Key  Get",
                   "type": "object"
                 }
@@ -4621,6 +4739,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Decision Queue Decisions Queue Get",
                   "type": "object"
                 }
@@ -4664,6 +4783,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Decision Decisions  Decision Id  Get",
                   "type": "object"
                 }
@@ -4717,6 +4837,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Respond To Decision Decisions  Decision Id  Respond Post",
                   "type": "object"
                 }
@@ -4775,6 +4896,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -4791,6 +4913,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Backup Desktop Backup Post",
                   "type": "object"
                 }
@@ -4825,6 +4948,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -4841,6 +4965,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Verify Restore Desktop Backup Verify Restore Post",
                   "type": "object"
                 }
@@ -4873,6 +4998,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Export Desktop Export Post",
                   "type": "object"
                 }
@@ -4895,6 +5021,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Status Desktop Status Get",
                   "type": "object"
                 }
@@ -4918,6 +5045,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Ui Ready Desktop Ui Ready Post",
                   "type": "object"
                 }
@@ -4962,6 +5090,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Health Dependencies Health Dependencies Get",
                   "type": "object"
                 }
@@ -5009,6 +5138,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Health Ready Health Ready Get",
                   "type": "object"
                 }
@@ -5227,6 +5357,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Entries Journal Get",
                   "type": "object"
                 }
@@ -5267,6 +5398,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Entry Journal Post",
                   "type": "object"
                 }
@@ -5310,6 +5442,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Journal Analytics Journal Analytics Get",
                   "type": "object"
                 }
@@ -5353,6 +5486,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Entry Journal  Entry Id  Get",
                   "type": "object"
                 }
@@ -5404,6 +5538,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Entry Journal  Entry Id  Patch",
                   "type": "object"
                 }
@@ -5457,6 +5592,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Add Review Journal  Entry Id  Review Post",
                   "type": "object"
                 }
@@ -5489,6 +5625,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market Calendar Markets Calendar Get",
                   "type": "object"
                 }
@@ -5511,6 +5648,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market Factors Markets Factors Get",
                   "type": "object"
                 }
@@ -5533,6 +5671,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market History Markets History Get",
                   "type": "object"
                 }
@@ -5597,6 +5736,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market Sectors Markets Sectors Get",
                   "type": "object"
                 }
@@ -5619,6 +5759,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Methodologies Methodologies Get",
                   "type": "object"
                 }
@@ -5651,6 +5792,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Approve Methodology Methodologies Approvals Post",
                   "type": "object"
                 }
@@ -5693,6 +5835,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Validate Claim Methodologies Validate Claim Post",
                   "type": "object"
                 }
@@ -5743,6 +5886,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Evaluate Monitoring Monitoring Evaluate Post",
                   "type": "object"
                 }
@@ -5793,6 +5937,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Monitoring Events Monitoring Events Get",
                   "type": "object"
                 }
@@ -5837,6 +5982,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -5853,6 +5999,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Acknowledge Event Monitoring Events  Event Id  Acknowledge Post",
                   "type": "object"
                 }
@@ -5897,6 +6044,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -5913,6 +6061,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Resolve Event Monitoring Events  Event Id  Resolve Post",
                   "type": "object"
                 }
@@ -5957,6 +6106,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -5973,6 +6123,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Snooze Event Monitoring Events  Event Id  Snooze Post",
                   "type": "object"
                 }
@@ -6023,6 +6174,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Notifications Monitoring Notifications Get",
                   "type": "object"
                 }
@@ -6055,6 +6207,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Flush Notifications Monitoring Notifications Flush Post",
                   "type": "object"
                 }
@@ -6095,6 +6248,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Options Expiry Monitoring Options Expiry Get",
                   "type": "object"
                 }
@@ -6127,6 +6281,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Onboarding Readiness Onboarding Readiness Get",
                   "type": "object"
                 }
@@ -6170,6 +6325,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Stage Onboarding Stages  Stage  Put",
                   "type": "object"
                 }
@@ -6202,6 +6358,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Onboarding State Onboarding State Get",
                   "type": "object"
                 }
@@ -6236,6 +6393,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Account Roles Planning Account Roles Get",
                   "type": "object"
                 }
@@ -6288,6 +6446,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Upsert Account Roles Planning Account Roles Put",
                   "type": "object"
                 }
@@ -6332,6 +6491,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Feasibility Planning Feasibility Get",
                   "type": "object"
                 }
@@ -6376,6 +6536,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Goals Planning Goals Get",
                   "type": "object"
                 }
@@ -6428,6 +6589,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Goal Planning Goals Post",
                   "type": "object"
                 }
@@ -6481,6 +6643,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Delete Goal Planning Goals  Goal Id  Delete",
                   "type": "object"
                 }
@@ -6542,6 +6705,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Goal Planning Goals  Goal Id  Put",
                   "type": "object"
                 }
@@ -6591,6 +6755,7 @@
                       "$ref": "#/components/schemas/FinancialPlan"
                     },
                     {
+                      "additionalProperties": true,
                       "type": "object"
                     }
                   ],
@@ -6935,6 +7100,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Decision Center Overview Portfolio Decision Center Get",
                   "type": "object"
                 }
@@ -7032,6 +7198,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Decision Monitoring Portfolio Decision Monitoring Get",
                   "type": "object"
                 }
@@ -7090,6 +7257,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Post Decision Monitoring Portfolio Decision Monitoring Post",
                   "type": "object"
                 }
@@ -7205,6 +7373,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Holding Decision Portfolio Holdings  Instrument Key  Decision Get",
                   "type": "object"
                 }
@@ -7264,6 +7433,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Holding Lenses Portfolio Holdings  Instrument Key  Lenses Get",
                   "type": "object"
                 }
@@ -7333,6 +7503,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Simulate Holding Portfolio Holdings  Instrument Key  Simulate Post",
                   "type": "object"
                 }
@@ -7392,6 +7563,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Holding Thesis Portfolio Holdings  Instrument Key  Thesis Get",
                   "type": "object"
                 }
@@ -7459,6 +7631,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Put Holding Thesis Portfolio Holdings  Instrument Key  Thesis Put",
                   "type": "object"
                 }
@@ -7587,6 +7760,7 @@
               "application/json": {
                 "schema": {
                   "items": {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   "title": "Response Methodologies Portfolio Methodologies Get",
@@ -7687,6 +7861,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Portfolio Options Portfolio Options Get",
                   "type": "object"
                 }
@@ -9302,6 +9477,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Candidate Research Candidates  Candidate Id  Get",
                   "type": "object"
                 }
@@ -9352,6 +9528,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Research Catalysts Research Catalysts Get",
                   "type": "object"
                 }
@@ -9402,6 +9579,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Research Change Feed Research Change Feed Get",
                   "type": "object"
                 }
@@ -9444,6 +9622,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Compare Research Compare Post",
                   "type": "object"
                 }
@@ -9503,6 +9682,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Research Notes Research Notes Get",
                   "type": "object"
                 }
@@ -9543,6 +9723,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Research Note Research Notes Post",
                   "type": "object"
                 }
@@ -9586,6 +9767,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Research Note Research Notes  Note Id  Get",
                   "type": "object"
                 }
@@ -9626,6 +9808,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": true,
                 "title": "Body",
                 "type": "object"
               }
@@ -9638,6 +9821,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Research Note Research Notes  Note Id  Patch",
                   "type": "object"
                 }
@@ -9688,6 +9872,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Research Queue Research Queue Get",
                   "type": "object"
                 }
@@ -9731,6 +9916,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Screens Screeners Get",
                   "type": "object"
                 }
@@ -9782,6 +9968,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Screen Screeners Post",
                   "type": "object"
                 }
@@ -9845,6 +10032,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Promote Result Screeners Results  Result Id  Promote Post",
                   "type": "object"
                 }
@@ -9888,6 +10076,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Run Endpoint Screeners Runs  Run Id  Get",
                   "type": "object"
                 }
@@ -9950,6 +10139,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Screen Screeners  Screen Id  Patch",
                   "type": "object"
                 }
@@ -10002,6 +10192,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Run Screen Endpoint Screeners  Screen Id  Run Post",
                   "type": "object"
                 }
@@ -10705,6 +10896,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Plans Trade Plans Get",
                   "type": "object"
                 }
@@ -10745,6 +10937,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Plan Trade Plans Post",
                   "type": "object"
                 }
@@ -10788,6 +10981,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Plan Trade Plans  Plan Id  Get",
                   "type": "object"
                 }
@@ -10839,6 +11033,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Plan Trade Plans  Plan Id  Patch",
                   "type": "object"
                 }
@@ -10883,6 +11078,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Approve Plan Trade Plans  Plan Id  Approve Post",
                   "type": "object"
                 }
@@ -10926,6 +11122,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Defer Plan Trade Plans  Plan Id  Defer Post",
                   "type": "object"
                 }
@@ -10970,6 +11167,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Evaluate Plan Trade Plans  Plan Id  Evaluate Post",
                   "type": "object"
                 }
@@ -11014,6 +11212,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Match Execution Trade Plans  Plan Id  Match Execution Post",
                   "type": "object"
                 }
@@ -11057,6 +11256,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Reject Plan Trade Plans  Plan Id  Reject Post",
                   "type": "object"
                 }
@@ -11089,6 +11289,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Version Info Version Get",
                   "type": "object"
                 }

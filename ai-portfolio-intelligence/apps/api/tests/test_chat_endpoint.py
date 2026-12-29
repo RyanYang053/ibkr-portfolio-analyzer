@@ -8,7 +8,6 @@ from app.services.broker.mock_ibkr import MockIBKRAdapter
 def test_chat_endpoint_fallback_without_gemini_key(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr("app.services.ai.client.settings.gemini_api_key", None)
-    monkeypatch.setattr("app.services.ai.client._runtime_api_key", None)
     
     app.dependency_overrides[get_broker_adapter] = lambda: MockIBKRAdapter()
     try:
@@ -31,7 +30,7 @@ def test_chat_endpoint_fallback_without_gemini_key(monkeypatch):
         response_text = data["response"]
         
         # Assert fallback details
-        assert "Gemini is not configured" in response_text or "Gemini API connection error" in response_text
+        assert "No AI provider is connected" in response_text
         assert "NVDA" in response_text
         assert "AAPL" in response_text
         assert "Current price" in response_text
