@@ -47,7 +47,7 @@ class AIConfigureRequest(BaseModel):
 
 
 class ThesisUpdateRequest(BaseModel):
-    thesis: str = Field(min_length=10)
+    thesis: str = Field(max_length=10_000)
     key_assumptions: list[str] = Field(default_factory=list)
     break_triggers: list[str] = Field(default_factory=list)
 

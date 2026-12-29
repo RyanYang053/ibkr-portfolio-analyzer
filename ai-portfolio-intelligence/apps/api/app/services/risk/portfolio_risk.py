@@ -104,7 +104,13 @@ def analyze_portfolio_risk(
         max(0.0, summary.margin_requirement) / denominator * 100.0 if summary.margin_requirement is not None else None
     )
     sector_exposure = _group_gross_exposure(converted, "sector")
-    currency_exposure = _group_gross_exposure(converted, "currency")
+    currency_exposure = _group_gross_exposure(
+        [
+            (position.model_copy(update={"currency": position.trading_currency or position.currency}), value)
+            for position, value in converted
+        ],
+        "currency",
+    )
 
     # A fund holding hundreds of companies is not a single-name risk, so the single-stock
     # limit applies to individual securities only.

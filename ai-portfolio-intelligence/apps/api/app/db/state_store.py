@@ -18,6 +18,13 @@ _FILE_LOCK = Lock()
 _SQLITE_TABLE_READY = False
 
 
+def _encode(value: Any) -> Any:
+    """Store dates and models the way the API returns them."""
+    from fastapi.encoders import jsonable_encoder
+
+    return jsonable_encoder(value)
+
+
 class StateStoreError(RuntimeError):
     pass
 
@@ -99,7 +106,7 @@ class JsonStateStore(StateStore):
             )
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                    json.dump(payload, handle, indent=2)
+                    json.dump(payload, handle, indent=2, default=_encode)
                     handle.flush()
                     os.fsync(handle.fileno())
                 os.replace(temporary_path, path)
@@ -151,7 +158,7 @@ class SqlStateStore(StateStore):
         from app.models.professional_state import ProfessionalStateRecord
 
         now = datetime.now(timezone.utc)
-        payload_text = json.dumps(payload)
+        payload_text = json.dumps(payload, default=_encode)
         with SessionLocal() as session:
             row = (
                 session.query(ProfessionalStateRecord)

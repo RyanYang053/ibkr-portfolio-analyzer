@@ -33,7 +33,8 @@ AMOUNT_FIELDS = frozenset(
     received_total estimated_loss value_at_risk_95 conditional_var_95 historical_var_95 historical_es_95
     filtered_historical_var_95 filtered_historical_es_95 proceeds cost_basis realized_gain_loss
     short_term_gain_loss long_term_gain_loss total_realized_gain_loss total_short_term total_long_term quantity_sold
-    amount cost_basis_per_share""".split()
+    amount amount_base cost_basis_per_share proposed_value total_value unrealized_gain unrealized_loss loss
+    short_term_loss price gain gain_base total_gain average_gain average_win average_loss""".split()
 )
 
 
@@ -288,7 +289,7 @@ def run_stdio(*, hide_amounts: bool = False, source: TextIO | None = None, sink:
         try:
             message = json.loads(line)
         except json.JSONDecodeError:
-            reply = _error(None, -32700, "Parse error")
+            reply: dict[str, Any] | None = _error(None, -32700, "Parse error")
         else:
             reply = server.handle(message)
         if reply is not None:

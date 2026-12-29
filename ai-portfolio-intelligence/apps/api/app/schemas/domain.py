@@ -76,6 +76,9 @@ class Position(BaseModel):
     local_symbol: Optional[str] = None
     multiplier: float = 1.0
     price_source: str = "broker"
+    # The currency the security trades in. It differs from ``currency`` in the consolidated
+    # view, where values are already converted to one base currency.
+    trading_currency: Optional[str] = None
 
 
 class Transaction(BaseModel):

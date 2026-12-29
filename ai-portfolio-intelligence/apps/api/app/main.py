@@ -20,6 +20,7 @@ from app.api.routes import (
     decisions,
     desktop,
     health,
+    insights,
     instruments,
     journal,
     markets,
@@ -111,6 +112,7 @@ app.include_router(desktop.router)
 app.include_router(ai.router)
 app.include_router(broker.router)
 app.include_router(portfolio.router)
+app.include_router(insights.router)
 app.include_router(instruments.router)
 app.include_router(markets.router)
 app.include_router(decision_center.router)

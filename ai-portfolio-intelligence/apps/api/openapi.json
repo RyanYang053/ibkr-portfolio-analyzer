@@ -219,10 +219,15 @@
       "ChatMessage": {
         "properties": {
           "content": {
+            "maxLength": 20000,
             "title": "Content",
             "type": "string"
           },
           "role": {
+            "enum": [
+              "user",
+              "model"
+            ],
             "title": "Role",
             "type": "string"
           }
@@ -240,25 +245,38 @@
             "items": {
               "$ref": "#/components/schemas/ChatMessage"
             },
+            "maxItems": 50,
             "title": "History",
             "type": "array"
           },
           "message": {
+            "maxLength": 4000,
+            "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "share_amounts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Amounts"
           },
           "tagged_symbols": {
             "items": {
               "type": "string"
             },
+            "maxItems": 4,
             "title": "Tagged Symbols",
             "type": "array"
           }
         },
         "required": [
-          "message",
-          "tagged_symbols",
-          "history"
+          "message"
         ],
         "title": "ChatRequest",
         "type": "object"
@@ -2167,6 +2185,17 @@
             "title": "Symbol",
             "type": "string"
           },
+          "trading_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trading Currency"
+          },
           "unrealized_pnl": {
             "title": "Unrealized Pnl",
             "type": "number"
@@ -2293,6 +2322,43 @@
           "unrealized_pnl"
         ],
         "title": "PositionPnL",
+        "type": "object"
+      },
+      "RebalanceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_sells": {
+            "default": true,
+            "title": "Allow Sells",
+            "type": "boolean"
+          },
+          "contribution": {
+            "default": 0.0,
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Contribution",
+            "type": "number"
+          },
+          "drift_band": {
+            "default": 0.0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Drift Band",
+            "type": "number"
+          },
+          "targets": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "maxProperties": 2000,
+            "title": "Targets",
+            "type": "object"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "RebalanceRequest",
         "type": "object"
       },
       "RebuildPolicyRequest": {
@@ -2654,6 +2720,24 @@
         "title": "StageStatus",
         "type": "string"
       },
+      "TargetsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "maxProperties": 2000,
+            "title": "Targets",
+            "type": "object"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "TargetsUpdate",
+        "type": "object"
+      },
       "ThesisPutRequest": {
         "properties": {
           "author": {
@@ -2696,7 +2780,7 @@
             "type": "array"
           },
           "thesis": {
-            "minLength": 10,
+            "maxLength": 10000,
             "title": "Thesis",
             "type": "string"
           }
@@ -3076,16 +3160,21 @@
       "WatchlistItem": {
         "properties": {
           "reason": {
+            "default": "",
+            "maxLength": 2000,
             "title": "Reason",
             "type": "string"
           },
           "symbol": {
+            "maxLength": 30,
+            "minLength": 1,
             "title": "Symbol",
             "type": "string"
           },
           "target_add_price": {
             "anyOf": [
               {
+                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
@@ -3097,6 +3186,7 @@
           "target_trim_review_price": {
             "anyOf": [
               {
+                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
@@ -3107,8 +3197,7 @@
           }
         },
         "required": [
-          "symbol",
-          "reason"
+          "symbol"
         ],
         "title": "WatchlistItem",
         "type": "object"
@@ -3298,7 +3387,11 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Chat Ai Chat Post",
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -3316,7 +3409,7 @@
         },
         "summary": "Chat",
         "tags": [
-          "chat"
+          "ai"
         ]
       }
     },
@@ -8309,6 +8402,58 @@
         ]
       }
     },
+    "/portfolio/price-trends": {
+      "get": {
+        "description": "Day, month and year change of each holding with a sparkline.",
+        "operationId": "price_trends_portfolio_price_trends_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Price Trends Portfolio Price Trends Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Price Trends",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/profile": {
       "get": {
         "operationId": "get_profile_portfolio_profile_get",
@@ -8413,6 +8558,103 @@
         ]
       }
     },
+    "/portfolio/quotes": {
+      "get": {
+        "description": "The same for a comma-separated list of tickers, used by the watchlist.",
+        "operationId": "quotes_portfolio_quotes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbols",
+            "required": true,
+            "schema": {
+              "title": "Symbols",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Quotes Portfolio Quotes Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quotes",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/rebalance": {
+      "get": {
+        "description": "Current weights and the saved targets.",
+        "operationId": "rebalance_state_portfolio_rebalance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rebalance State Portfolio Rebalance Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebalance State",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/rebalance-proposal": {
       "get": {
         "operationId": "rebalance_proposal_portfolio_rebalance_proposal_get",
@@ -8460,6 +8702,129 @@
         ]
       }
     },
+    "/portfolio/rebalance/plan": {
+      "post": {
+        "description": "Whole-share trades that move the account toward the targets. Never sent to IBKR.",
+        "operationId": "rebalance_plan_portfolio_rebalance_plan_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rebalance Plan Portfolio Rebalance Plan Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebalance Plan",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/rebalance/targets": {
+      "put": {
+        "operationId": "save_targets_portfolio_rebalance_targets_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Targets Portfolio Rebalance Targets Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Targets",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/reconciliation": {
       "get": {
         "operationId": "reconciliation_portfolio_reconciliation_get",
@@ -8502,6 +8867,70 @@
           }
         },
         "summary": "Reconciliation",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/report.html": {
+      "get": {
+        "description": "The one-page report as a file. Without amounts it is safe to share.",
+        "operationId": "download_report_portfolio_report_html_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hide_amounts",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Hide Amounts",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "default": "SPY",
+              "title": "Benchmark",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Report",
         "tags": [
           "portfolio"
         ]
@@ -8637,6 +9066,83 @@
           }
         },
         "summary": "Score Calibration",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/security": {
+      "get": {
+        "description": "Price history with the user's own trades, dividends, fundamentals, news and note.",
+        "operationId": "security_portfolio_security_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "con_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Con Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Security Portfolio Security Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Security",
         "tags": [
           "portfolio"
         ]
@@ -8902,6 +9408,110 @@
           }
         },
         "summary": "Tax Reconciliation",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/tax-report": {
+      "get": {
+        "description": "Realized gains by year, open lots and harvestable losses. Tax rules apply per account.",
+        "operationId": "tax_report_portfolio_tax_report_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Tax Report Portfolio Tax Report Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tax Report",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/trades": {
+      "get": {
+        "description": "Closed trades with win rate and profit factor, plus the transaction ledger.",
+        "operationId": "trade_report_portfolio_trades_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Trade Report Portfolio Trades Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trade Report",
         "tags": [
           "portfolio"
         ]

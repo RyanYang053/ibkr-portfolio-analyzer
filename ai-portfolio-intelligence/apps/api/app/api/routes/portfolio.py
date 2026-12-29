@@ -170,6 +170,7 @@ def _get_consolidated_summary_and_positions(
                 local_symbol=first.local_symbol,
                 multiplier=first.multiplier,
                 price_source=first.price_source,
+                trading_currency=first.currency,
             )
         )
 
