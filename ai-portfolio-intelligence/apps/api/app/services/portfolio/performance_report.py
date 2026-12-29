@@ -225,6 +225,7 @@ def _summary(
         "benchmark_return_annualized": pct(annualized(benchmark_total)),
         "excess_return": pct(total - benchmark_total) if total is not None and benchmark_total is not None else None,
         "volatility": pct(volatility),
+        "risk_free_rate_percent": round(risk_free_annual * 100.0, 2),
         "sharpe_ratio": round(sharpe, 2) if sharpe is not None else None,
         "sortino_ratio": round(sortino, 2) if sortino is not None else None,
         "max_drawdown": pct(max(drawdown_series(returns))) if returns else None,

@@ -35,7 +35,7 @@ export const zh: Record<string, string> = {
   Benchmark: "基准", Report: "报告", "Return per year": "年化收益率", "{total} in total": "累计 {total}", "Your own return": "你的实际收益率", "money-weighted": "资金加权",
   "Counts when you added money. Higher than the time-weighted return means your deposits were well timed.": "考虑了你投入资金的时点。高于时间加权收益率说明入金时机不错。",
   "same period": "同期", "Sharpe ratio": "夏普比率", "Sortino {value}": "索提诺 {value}",
-  "Return above cash for each unit of volatility. Sortino counts only downward swings.": "每承担一单位波动所获得的超额收益。索提诺只计算下行波动。",
+  "Return for each unit of volatility, above a risk-free rate of {rate}. Sortino counts only downward swings.": "每承担一单位波动所获得的收益，已扣除 {rate} 的无风险利率。索提诺只计算下行波动。",
   "Largest drawdown": "最大回撤", "from peak to bottom": "从高点到低点", "Checked against IBKR": "已与 IBKR 核对",
   "{from} to {to}: {ours} here, {theirs} in your statement.": "{from} 至 {to}：本应用 {ours}，IBKR 报表 {theirs}。",
   "Cumulative return": "累计收益率", "{benchmark} with dividends reinvested": "{benchmark} 含股息再投资", Drawdown: "回撤", "Distance below the previous peak": "距前期高点的跌幅",

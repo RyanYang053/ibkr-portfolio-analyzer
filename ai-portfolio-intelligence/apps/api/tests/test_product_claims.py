@@ -4,8 +4,8 @@ from app.core.product_scope import CLAIM_SCAN_ALLOWLIST, PROHIBITED_CLAIMS
 
 PUBLIC_ROOTS = (
     Path("app/api"),
-    Path("../../web/app"),
-    Path("../../web/components"),
+    Path("../web/app"),
+    Path("../web/components"),
 )
 
 
@@ -13,8 +13,7 @@ def test_public_copy_contains_no_prohibited_claims() -> None:
     violations: list[str] = []
 
     for root in PUBLIC_ROOTS:
-        if not root.exists():
-            continue
+        assert root.is_dir(), f"{root} is missing, so nothing would be checked"
 
         for path in root.rglob("*"):
             if path.suffix not in {".py", ".ts", ".tsx", ".md"}:

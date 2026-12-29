@@ -29,7 +29,8 @@ MINIMUM_NODE = 20
 
 
 def say(message: str) -> None:
-    print(f"  {message}", flush=True)
+    # Not to standard output: in ``mcp`` mode that carries the protocol.
+    print(f"  {message}", file=sys.stderr, flush=True)
 
 
 def digest(paths: list[Path]) -> str:
@@ -55,9 +56,8 @@ def ensure_python_packages() -> None:
         say("Creating a virtual environment in .venv ...")
         venv.create(VENV, with_pip=True)
     say("Installing Python packages (about a minute the first time) ...")
-    subprocess.run(
-        [venv_python(), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", requirements], check=True
-    )
+    pip = [venv_python(), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", requirements]
+    subprocess.run(pip, check=True, stdout=sys.stderr)
     stamp.write_text(wanted)
 
 
@@ -90,7 +90,7 @@ def ensure_ui() -> None:
         )
     if not (PROJECT / "node_modules" / ".package-lock.json").exists():
         say("Installing web packages ...")
-        subprocess.run([npm, "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=PROJECT, check=True)
+        subprocess.run([npm, "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=PROJECT, check=True, stdout=sys.stderr)
     say("Building the web UI (about a minute, only when it changed) ...")
     environment = {**os.environ, "NEXT_PUBLIC_DEPLOYMENT_MODE": "desktop_local", "NEXT_TELEMETRY_DISABLED": "1"}
     built = subprocess.run([npm, "run", "web:build"], cwd=PROJECT, env=environment, capture_output=True, text=True)

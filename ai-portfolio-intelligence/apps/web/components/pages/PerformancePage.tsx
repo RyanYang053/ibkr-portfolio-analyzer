@@ -129,7 +129,7 @@ function Report({ data, summary }: { data: Performance; summary: NonNullable<Per
         <Stat label={t("Your own return")} tone={summary.money_weighted_return_annualized} value={fmt.percent(summary.money_weighted_return_annualized, { signed: true })} note={t("money-weighted")} hint={t("Counts when you added money. Higher than the time-weighted return means your deposits were well timed.")} />
         <Stat label={data.benchmark} value={fmt.percent(long ? summary.benchmark_return_annualized : summary.benchmark_return, { signed: true })} tone={summary.benchmark_return} note={long ? t("per year") : t("same period")} />
         <Stat label={t("Volatility")} value={fmt.percent(summary.volatility)} note={t("per year")} hint={t("How much the value typically swings in a year.")} />
-        <Stat label={t("Sharpe ratio")} value={fmt.ratio(summary.sharpe_ratio)} note={t("Sortino {value}", { value: fmt.ratio(summary.sortino_ratio) })} hint={t("Return above cash for each unit of volatility. Sortino counts only downward swings.")} />
+        <Stat label={t("Sharpe ratio")} value={fmt.ratio(summary.sharpe_ratio)} note={t("Sortino {value}", { value: fmt.ratio(summary.sortino_ratio) })} hint={t("Return for each unit of volatility, above a risk-free rate of {rate}. Sortino counts only downward swings.", { rate: fmt.percent(summary.risk_free_rate_percent) })} />
         <Stat label={t("Largest drawdown")} value={fmt.percent(summary.max_drawdown === null ? null : -summary.max_drawdown)} note={t("from peak to bottom")} />
       </div>
 

@@ -77,7 +77,8 @@ def test_amounts_stay_home_unless_allowed(client, monkeypatch, base_url, choice,
     assert "accounts" not in data["overview"]
     assert data["positions"]["positions"][0]["weight_percent"] > 0
     text = json.dumps(data)
-    assert ('"loss"' in text) is shared and "Demo US Margin" in text
+    assert ('"loss"' in text) is shared
+    assert "Demo US Margin" not in text and "MOCK-001" not in text and "Account 1" in text
 
 
 def test_a_failing_provider_falls_back_to_calculated_figures(client, monkeypatch):

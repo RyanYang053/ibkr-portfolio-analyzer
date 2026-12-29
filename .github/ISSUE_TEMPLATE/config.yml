@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Connect your IBKR account
+    url: https://github.com/RyanYang053/ibkr-portfolio-analyzer/blob/main/docs/connect-ibkr.md
+    about: Step by step, with solutions to common problems
+  - name: Report a security problem
+    url: https://github.com/RyanYang053/ibkr-portfolio-analyzer/security/advisories/new
+    about: Please report it privately

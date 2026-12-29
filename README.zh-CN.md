@@ -1,64 +1,111 @@
-<p align="center"><img src="docs/assets/banner.svg" width="100%" alt="IBKR Portfolio Analyzer"></p>
-
-# IBKR Portfolio Analyzer
-
-[English](README.md) · [简体中文](README.zh-CN.md)
+<h1 align="center">
+  <img src="ai-portfolio-intelligence/apps/web/public/icon.svg" width="72" alt=""><br>
+  IBKR Portfolio Analyzer
+</h1>
 
 <p align="center">
-  <a href="https://github.com/RyanYang053/ibkr-portfolio-analyzer/releases/latest"><img src="https://img.shields.io/github/v/release/RyanYang053/ibkr-portfolio-analyzer?sort=semver" alt="Latest release"></a>
-  <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><img src="https://img.shields.io/badge/live%20demo-open-0969da" alt="Live demo"></a>
+  <b>你的盈透证券（IBKR）组合，到底表现如何？</b><br>
+  收益、风险、股息、税务和再平衡，全部在你自己的电脑上计算。它只能读取，永远不能下单。
 </p>
 
-本地优先的多账户投资组合分析桌面应用：持仓、表现、风险与研究。
+<p align="center">
+  <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><b>在线演示</b></a> ·
+  <a href="#一分钟上手">上手</a> ·
+  <a href="docs/connect-ibkr.zh-CN.md">连接 IBKR</a> ·
+  <a href="docs/ai-and-mcp.md">AI 与 MCP</a> ·
+  <a href="docs/calculations.md">计算方法</a> ·
+  <a href="README.md">English</a>
+</p>
 
-[快速开始](#快速开始) · [功能与运行平台](docs/PLATFORM_SUPPORT.md) · [路线图](ROADMAP.md) · [参与贡献](CONTRIBUTING.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-zh-dark.webp">
+  <img src="docs/assets/overview-zh.webp" alt="总览页：组合价值、相对 SPY 的收益、持仓热力图和值得留意的事项">
+</picture>
 
-> **在线演示：** [https://ryanyang053.github.io/ibkr-portfolio-analyzer/](https://ryanyang053.github.io/ibkr-portfolio-analyzer/)。由真实计算引擎在合成数据上生成的静态页面（`scripts/build_pages_site.py`），无需账户、API Key 或服务器。
+<p align="center"><sub>本页所有图片都是虚构的演示组合。上图使用“红涨绿跌”，可在设置中切换。</sub></p>
 
-<p align="center"><img src="docs/assets/demo-card.svg" width="92%" alt="演示快照：由虚构演示账户和真实风险引擎生成"></p>
+## 一分钟上手
 
-**为盈透（IBKR）账户打造的机构级风险与业绩分析工具。本地优先、只读、数据不离开你的电脑。**
-
-- **只读设计**：券商适配器没有任何下单方法，以 `readonly=True` 连接，从不保存 IBKR 密码。
-- **本地优先**：SQLite 存储在本机，API 只监听 127.0.0.1，并使用每次启动生成的会话令牌。
-- **数字可信**：缺少历史、现金流或基准数据时返回 `null` 和原因，绝不填充“看起来合理”的默认值。核心风险指标（波动率、夏普、索提诺、回撤、Beta、Alpha、跟踪误差、信息比率、VaR/ES 等）均由测试与 numpy/scipy 独立实现逐项比对，误差小于 1e-9。
-
-## 快速开始
-
-无需真实券商账户、API Key 或 Rust 工具链，以下全部使用虚构演示数据。
+需要 [Python](https://www.python.org/downloads/) 3.12 或更新版本，以及 [Node.js](https://nodejs.org) 20 或更新版本。
 
 ```bash
 git clone https://github.com/RyanYang053/ibkr-portfolio-analyzer.git
+```
+
+```bash
 cd ibkr-portfolio-analyzer
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
-pip install -r ai-portfolio-intelligence/apps/api/requirements.txt
 ```
-
-**方式 A：在浏览器中运行完整应用**（需要 Node.js 20+，首次运行约两分钟构建界面）：
 
 ```bash
-python ai-portfolio-intelligence/scripts/run_browser_demo.py
+python start.py --demo
 ```
 
-在 127.0.0.1 上以演示模式启动分析引擎和仪表盘，使用临时数据目录，并自动打开浏览器。按 `Ctrl+C` 停止。行情和多币种合并等页面需要联网获取公开报价与汇率。
+浏览器会打开一个可离线使用的虚构组合。想看自己的数据时，运行 `python start.py`，把 IBKR 的报告拖进去即可，
+[图文步骤](docs/connect-ibkr.zh-CN.md)大约需要五分钟。
 
-**方式 B：生成单页 HTML 报告**（仅需 Python，可离线）：
+<details>
+<summary><b>使用 Docker</b></summary>
 
 ```bash
-python scripts/demo.py            # 生成 portfolio-demo.html，加 --force 覆盖
+docker compose run --rm --service-ports app --demo
 ```
 
-## 技术文档与限制
+使用自己的组合时，启动后打开它打印的链接：
 
-[桌面应用](ai-portfolio-intelligence/README.md) · [IBKR 只读配置](ai-portfolio-intelligence/docs/ibkr-readonly-setup.md)
+```bash
+docker compose up
+```
 
-只读模式，不支持下单。可选云端 AI 和数据提供商可能联网。签名安装包尚待安全审计及发布验收。
+</details>
 
-[常见问题](FAQ.md) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.md) · [MIT 许可证](LICENSE)。
+## 它能回答什么
 
-## 相关项目
+| | |
+| --- | --- |
+| **我跑赢大盘了吗？** 时间加权和资金加权收益率，可与任意基准比较；月度收益、回撤，以及变化中有多少来自入金、市场、股息和费用。 | <img src="docs/assets/performance.webp" alt="业绩页" width="520"> |
+| **什么会让我亏钱？** 哪些持仓承担的风险超过其权重、糟糕的一天会亏多少、压力情景、相关性，以及按你设定的限额提醒。 | <img src="docs/assets/risk.webp" alt="风险页" width="520"> |
+| **税怎么办？** 各年已实现盈亏；可收割的亏损，并跨账户检查 30 天内是否买入；距离转为长期持有还有几天。支持美国批次与洗售规则，或加拿大平均成本法。 | <img src="docs/assets/taxes.webp" alt="税务页" width="520"> |
+| **新资金该买什么？** 设定目标权重，得到整股交易清单，可选择只买不卖。由你自己下单。 | <img src="docs/assets/rebalance.webp" alt="再平衡页" width="520"> |
 
-- [Atlas Investment OS](https://github.com/RyanYang053/50agent-invest-system)
-- [IBKR Agent Harness](https://github.com/RyanYang053/IBKR-Agent-harness)
+还有：股息收入与成本股息率、已平仓交易的胜率和盈亏比、每个持仓的独立页面（图上标出你的买卖点，并记录持有理由）、
+带目标价的自选列表、多账户多币种合并、随处可导出 CSV、深浅色、手机布局、中英文界面。
 
-这些仓库独立维护，并非已经完成端到端技术集成。仅供研究和教育用途，不构成金融建议。
+## 隐私优先
+
+- **它不能交易。** 代码里没有任何下单函数，如果有人加上，测试会失败。
+- **无需注册，没有云端，没有追踪。** 数据就是你电脑上的一个文件。应用只监听本机，且只能通过每次启动都会变化的链接打开。
+- **永远不需要你的 IBKR 密码。** 你只需导入报告，或使用只能下载报告的令牌。
+- **清楚知道什么会发出去。** 股票代码会发送给 Yahoo Finance 以获取价格、新闻和汇率。除非你主动连接 AI 服务，否则不会向其发送任何内容；金额只有在你允许后才会发送。
+
+一键隐藏所有金额；只含百分比的[单页报告](docs/calculations.md#sharing-a-report)可以放心分享。
+
+## 为什么可以相信这些数字
+
+- 如果 Flex 报告中包含 IBKR 自己计算的收益率，应用会把两个数字并排显示。
+- 风险指标在测试中用独立的 numpy、scipy 代码重新计算；记账规则用数千个自动生成的案例检验。每次改动都会运行 800 多个测试。
+- 缺数据就留空并说明原因，绝不猜测。如果不知道入金情况，就不显示收益率。
+
+## 向你的组合提问
+
+内置助手即使没有 AI 模型，也能用计算结果回答。连接 Ollama 可让一切留在本机，也可以连接 OpenAI、Claude、Gemini 及兼容服务。
+
+它同时是一个只读的 [MCP 服务器](docs/ai-and-mcp.md)，Claude、Cursor 等 AI 应用可以使用同样的数据：
+
+```bash
+python start.py mcp --demo
+```
+
+## 需要知道的
+
+- 价格和新闻来自 Yahoo Finance 的公开页面，可能延迟或不可用。
+- 税务数字用于规划，不能代替报税表或专业顾问。
+- 来自引擎的部分说明文字目前只有英文。
+- [桌面版](docs/development.md#desktop-app)需自行从源码构建，目前没有已签名的安装包。
+
+## 参与贡献
+
+欢迎提交问题和代码，尤其是导入出错的 Flex 报告（请先替换其中的数字）。见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+如果这个项目对你有用，点一个 Star 能帮助更多人发现它。
+
+<sub>[MIT 许可证](LICENSE)。与盈透证券无关联。不构成投资、税务或法律建议。</sub>

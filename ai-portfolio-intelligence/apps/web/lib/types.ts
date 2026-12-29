@@ -75,6 +75,7 @@ export type Performance = {
     benchmark_return_annualized: number | null;
     excess_return: number | null;
     volatility: number | null;
+    risk_free_rate_percent: number;
     sharpe_ratio: number | null;
     sortino_ratio: number | null;
     max_drawdown: number | null;

@@ -45,9 +45,10 @@ def record(folder: Path) -> int:
 
     token = "x" * 48
     configure_environment(demo=True, token=token)
+    from fastapi.testclient import TestClient
+
     from app.core.desktop_bootstrap import bootstrap_desktop_persistence
     from app.main import app
-    from fastapi.testclient import TestClient
 
     bootstrap_desktop_persistence()
     client = TestClient(app, base_url="http://127.0.0.1:8321", client=("127.0.0.1", 50000), headers={"X-Local-Session": token})

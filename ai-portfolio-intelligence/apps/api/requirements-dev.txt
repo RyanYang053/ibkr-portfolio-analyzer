@@ -10,5 +10,5 @@ anthropic==2.25.0
 # Only the optional Postgres backend and its migrations need these.
 psycopg[binary]==3.3.11
 alembic==1.20.1
-# Optional option-pricing cross-check; install it where a wheel exists.
-# QuantLib
+# Independent option prices to compare ours with.
+QuantLib==1.44.1

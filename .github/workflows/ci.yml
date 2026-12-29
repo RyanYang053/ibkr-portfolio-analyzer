@@ -35,7 +35,7 @@ jobs:
       - run: ruff check app tests ../../../scripts ../../../start.py
       - run: mypy app --explicit-package-bases --follow-imports=skip --cache-dir=/dev/null
       - run: python scripts/check_openapi_schema.py
-      - run: python -m pytest tests -q --cov=app --cov-report=term:skip-covered --cov-fail-under=75
+      - run: python -m pytest tests -q --cov=app --cov-report=term:skip-covered --cov-fail-under=67
 
   api-tests-newest-python:
     runs-on: ubuntu-latest

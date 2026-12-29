@@ -92,7 +92,7 @@ def serve(args: argparse.Namespace) -> int:
     config = StandaloneConfig(port=port, token=token, demo=args.demo, ui_dir=ui_dir, extra_hosts=extra)
     app = create_app(config)
 
-    shown = extra[0] if extra else f"127.0.0.1:{port}"
+    shown = extra[0] if extra and in_container else f"127.0.0.1:{port}"
     url = f"http://{shown}/" if args.demo else f"http://{shown}/start?token={token}"
     print("\n  Portfolio Analyzer is running", "with fictional demo data." if args.demo else "on this computer only.")
     print(f"\n    {url}\n")

@@ -129,7 +129,8 @@ def answer(
         data["securities"] = [_encoded(_symbol_context(symbol)) for symbol in named[:4]]
     if not client.configured:
         return {"response": calculated_answer(message, data), "provider": None, "amounts_shared": False, "error": None}
-    prompt = json.dumps({"question": message, "conversation": history[-8:], "portfolio_data": data}, ensure_ascii=False)
+    shared = {**data, "taxes": _anonymous(data.get("taxes", {}))}
+    prompt = json.dumps({"question": message, "conversation": history[-8:], "portfolio_data": shared}, ensure_ascii=False)
     try:
         text, error = client.generate_text(prompt, SYSTEM_PROMPT), None
     except AIProviderError as exc:
@@ -140,6 +141,14 @@ def answer(
         "amounts_shared": bool(amounts) and error is None,
         "error": error,
     }
+
+
+def _anonymous(taxes: dict[str, Any]) -> dict[str, Any]:
+    """An account without an alias is shown by the end of its number, which no model needs to see."""
+    accounts = [
+        {**account, "account_name": f"Account {number}"} for number, account in enumerate(taxes.get("accounts", []), start=1)
+    ]
+    return {**taxes, "accounts": accounts} if accounts else taxes
 
 
 def _encoded(value: Any) -> Any:
