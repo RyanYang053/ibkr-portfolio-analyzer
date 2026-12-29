@@ -420,9 +420,9 @@ def options_strategy(
     provider = MarketDataProvider(allow_mock=allow_mock)
     technicals_data = None
     try:
-        history = provider.get_historical_prices(symbol.upper(), date.today() - timedelta(days=260), date.today())
-        closes = [item["close"] for item in history]
-        if len(closes) >= 200:
+        history = provider.get_historical_prices(symbol.upper(), date.today() - timedelta(days=400), date.today())
+        closes = [float(item["close"]) for item in history]
+        if len(closes) >= 252:
             indicators = calculate_technical_indicators(symbol.upper(), closes)
             technicals_data = {
                 "trend_classification": indicators.trend_classification,

@@ -191,7 +191,7 @@ def download_report(
     return HTMLResponse(page, headers={"Content-Disposition": 'attachment; filename="portfolio-report.html"'})
 
 
-@router.get("/rebalance")
+@router.get("/rebalance-plan")
 def rebalance_state(
     account_id: Optional[str] = None,
     adapter: BrokerAdapter = Depends(get_broker_adapter),
@@ -227,7 +227,7 @@ def rebalance_state(
     }
 
 
-@router.put("/rebalance/targets", dependencies=[Depends(require_scope("portfolio:write"))])
+@router.put("/rebalance-targets", dependencies=[Depends(require_scope("portfolio:write"))])
 def save_targets(
     body: TargetsUpdate,
     account_id: Optional[str] = None,
@@ -243,7 +243,7 @@ def save_targets(
     return {"account_id": summary.account_id, "saved": bool(body.targets)}
 
 
-@router.post("/rebalance/plan")
+@router.post("/rebalance-plan")
 def rebalance_plan(
     body: RebalanceRequest,
     account_id: Optional[str] = None,

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from itertools import count
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 from app.core.config import settings
 from app.schemas.domain import AccountSummary, BrokerAccount, OpenOrderReadOnly, Position, Transaction
@@ -465,7 +465,7 @@ class IBKRReadOnlyAdapter(BrokerAdapter):
                     continue
                 side = str(getattr(execution, "side", "")).upper()
                 if side in {"BOT", "BUY"}:
-                    action = "buy"
+                    action: Literal["buy", "sell"] = "buy"
                 elif side in {"SLD", "SELL"}:
                     action = "sell"
                 else:

@@ -76,12 +76,12 @@ def _matrix_ols(
     size = count + 1
     normal = [[0.0 for _ in range(size)] for _ in range(size)]
     xty = [0.0 for _ in range(size)]
-    for row_index, row in enumerate(design):
-        target = y[row_index]
+    for row_index, values in enumerate(design):
+        observed = y[row_index]
         for i in range(size):
-            xty[i] += row[i] * target
+            xty[i] += values[i] * observed
             for j in range(size):
-                normal[i][j] += row[i] * row[j]
+                normal[i][j] += values[i] * values[j]
 
     inverse = [[0.0 for _ in range(size)] for _ in range(size)]
     augmented = [normal[row][:] + [1.0 if index == row else 0.0 for index in range(size)] for row in range(size)]
@@ -94,17 +94,17 @@ def _matrix_ols(
         for row in range(size):
             if row == pivot:
                 continue
-            factor = augmented[row][pivot]
-            if factor == 0:
+            scale = augmented[row][pivot]
+            if scale == 0:
                 continue
             for col in range(2 * size):
-                augmented[row][col] -= factor * augmented[pivot][col]
+                augmented[row][col] -= scale * augmented[pivot][col]
     inverse = [row[size:] for row in augmented]
     coefficients = [sum(inverse[index][col] * xty[col] for col in range(size)) for index in range(size)]
 
     fitted = []
-    for row in design:
-        prediction = sum(coeff * value for coeff, value in zip(coefficients, row, strict=False))
+    for observation in design:
+        prediction = sum(coeff * value for coeff, value in zip(coefficients, observation, strict=False))
         fitted.append(prediction)
 
     y_mean = fmean(y)

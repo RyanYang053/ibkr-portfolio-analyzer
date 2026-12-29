@@ -1,0 +1,25 @@
+name: Online demo
+description: Build the static demo site and check every page of it in a browser
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+        cache: pip
+        cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements.txt
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: ai-portfolio-intelligence/package-lock.json
+    - shell: bash
+      run: |
+        pip install -r ai-portfolio-intelligence/apps/api/requirements.txt
+        npm ci --prefix ai-portfolio-intelligence
+        python scripts/build_pages.py --output _site --base-path "/${GITHUB_REPOSITORY#*/}"
+    - shell: bash
+      run: |
+        npm install --no-save --no-package-lock --prefix ai-portfolio-intelligence/apps/web/e2e playwright
+        ai-portfolio-intelligence/apps/web/e2e/node_modules/.bin/playwright install --with-deps chromium
+        node ai-portfolio-intelligence/apps/web/e2e/run.mjs _site "/${GITHUB_REPOSITORY#*/}"

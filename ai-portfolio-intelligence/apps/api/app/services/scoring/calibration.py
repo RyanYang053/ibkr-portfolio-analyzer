@@ -1,37 +1,21 @@
 from __future__ import annotations
 
-import json
-import os
 from statistics import mean
 from typing import Literal, Optional
 
-from app.core.paths import writable_data_dir
+from app.db.state_store import get_state_store
 from app.schemas.domain import ScoreCalibrationReport
 
-DATA_DIR = writable_data_dir()
-CALIBRATION_FILE = os.path.join(DATA_DIR, "score_calibration_observations.json")
 MIN_EXPERIMENTAL_OBSERVATIONS = 20
 
 
 def _load_store() -> dict[str, list[dict[str, float | str | bool | list[str]]]]:
-    from app.db.legacy_bridge import read_json_with_legacy
-
-    raw = read_json_with_legacy(
-        "score_calibration",
-        "observations",
-        CALIBRATION_FILE if os.path.exists(CALIBRATION_FILE) else None,
-        default={},
-    )
+    raw = get_state_store().read_json("score_calibration", "observations", default={})
     return raw if isinstance(raw, dict) else {}
 
 
 def _save_store(store: dict[str, list[dict[str, float | str | bool | list[str]]]]) -> None:
-    from app.db.legacy_bridge import write_json_state
-
-    write_json_state("score_calibration", "observations", store)
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(CALIBRATION_FILE, "w", encoding="utf-8") as handle:
-        json.dump(store, handle, indent=2)
+    get_state_store().write_json("score_calibration", "observations", store)
 
 
 def save_calibration_observations(model_name: str, observations: list[dict]) -> None:

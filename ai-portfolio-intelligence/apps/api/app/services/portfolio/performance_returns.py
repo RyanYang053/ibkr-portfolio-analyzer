@@ -40,7 +40,7 @@ def _modified_dietz_interval_return(
     interval_start: date,
     interval_end: date,
     base_currency: str,
-    fx_resolver: Callable[[str, str], float],
+    fx_resolver: Callable[..., float],
 ) -> float | None:
     if beginning_nav <= 0:
         return None
@@ -95,7 +95,7 @@ def _subperiod_twr_interval_return(
     interval_start: date,
     interval_end: date,
     base_currency: str,
-    fx_resolver: Callable[[str, str], float],
+    fx_resolver: Callable[..., float],
 ) -> float | None:
     """Exact subperiod linking when NAV observations exist on flow dates with explicit timing."""
     if not _snapshots_support_exact_twr(snapshots):
@@ -142,7 +142,7 @@ def _daily_investment_returns(
     history: list[PortfolioPnLSnapshot],
     transactions: list[Transaction],
     base_currency: str,
-    fx_resolver: Callable[[str, str], float],
+    fx_resolver: Callable[..., float],
     *,
     ledger_complete: bool,
 ) -> list[dict[str, float | str]]:
@@ -164,7 +164,7 @@ def _daily_investment_returns(
             row["external_cash_flow"] = 0.0
             row["investment_return_percent"] = 0.0
             row["return_status"] = "opening_observation"
-        elif ledger_complete and previous_date is not None and previous_nav > 0:
+        elif ledger_complete and previous_snapshot is not None and previous_date is not None and previous_nav > 0:
             cash_flow = external_cash_flows_for_interval(
                 transactions,
                 previous_date,
@@ -312,7 +312,7 @@ def build_xirr_cash_flows(
     period_start: date,
     period_end: date,
     base_currency: str,
-    fx_resolver: Callable[[str, str], float],
+    fx_resolver: Callable[..., float],
 ) -> list[tuple[date, float]]:
     """Investor-perspective cash flows after the opening snapshot.
 
@@ -351,7 +351,7 @@ def calculate_performance_returns(
     account_id: str,
     history: list[PortfolioPnLSnapshot],
     base_currency: str,
-    fx_resolver: Callable[[str, str], float],
+    fx_resolver: Callable[..., float],
     allow_mock: bool = False,
 ) -> PerformanceReturns:
     transactions = get_transactions(account_id)

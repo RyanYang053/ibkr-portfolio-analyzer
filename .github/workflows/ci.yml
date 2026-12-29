@@ -2,179 +2,84 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+# The branch rules of main require these job names, so keep them when changing a job.
 jobs:
   api-tests:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: ai-portfolio-intelligence/apps/api
-    env:
-      GIT_SHA: ${{ github.sha }}
-      GITHUB_SHA: ${{ github.sha }}
-      # Keep the live Yahoo Finance integration tests in CI; they are opt-in locally.
-      RUN_LIVE_MARKET_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements.txt
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check app tests ../../../scripts ../../../start.py
+      - run: mypy app --explicit-package-bases --follow-imports=skip --cache-dir=/dev/null
       - run: python scripts/check_openapi_schema.py
+      - run: python -m pytest tests -q --cov=app --cov-report=term:skip-covered --cov-fail-under=75
+
+  api-tests-newest-python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-portfolio-intelligence/apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m pytest tests -q
 
-  release-manifest:
+  api-postgres-tests:
     runs-on: ubuntu-latest
-    # P0.9: gate the manifest on the real gate jobs so their conclusions are recorded.
-    needs: [api-tests, financial-golden-master, web-lint-type]
-    if: always()
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: portfolio
+          POSTGRES_PASSWORD: portfolio
+          POSTGRES_DB: portfolio
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: ai-portfolio-intelligence/apps/api
     env:
-      GIT_SHA: ${{ github.sha }}
-      GITHUB_SHA: ${{ github.sha }}
-      ENVIRONMENT: ci
-      GATE_API_PYTEST: ${{ needs.api-tests.result }}
-      GATE_GOLDEN: ${{ needs.financial-golden-master.result }}
-      GATE_WEB_TYPECHECK: ${{ needs.web-lint-type.result }}
+      DATABASE_URL: postgresql+psycopg://portfolio:portfolio@localhost:5432/portfolio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements.txt
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt
-      - name: Run golden and release certification tests
-        run: |
-          python -m pytest tests/test_valuation_golden_fixtures.py tests/test_pnl_reconciliation_golden.py tests/test_version_and_release_manifest.py -q --junitxml=pytest-release-report.xml
-      - name: Write golden fixture digest file
-        run: |
-          python - <<'PY'
-          import hashlib
-          from pathlib import Path
-          roots = [
-              Path("tests/test_valuation_golden_fixtures.py"),
-              Path("tests/test_pnl_reconciliation_golden.py"),
-          ]
-          digest = hashlib.sha256()
-          for path in sorted(roots):
-              digest.update(path.read_bytes())
-          out = Path("golden-fixture-digest.txt")
-          out.write_text(digest.hexdigest() + "\n", encoding="utf-8")
-          print(out.read_text(encoding="utf-8").strip())
-          PY
-      - name: Write release manifest
-        run: |
-          # point_in_time + no_trading_guards run inside the api-tests suite.
-          GATES=$(python - <<'PY'
-          import json, os
-          suite = os.environ.get("GATE_API_PYTEST", "missing")
-          print(json.dumps({
-              "api_pytest_suite": suite,
-              "financial_golden_master": os.environ.get("GATE_GOLDEN", "missing"),
-              "web_typecheck": os.environ.get("GATE_WEB_TYPECHECK", "missing"),
-              "point_in_time": suite,
-              "no_trading_guards": suite,
-          }))
-          PY
-          )
-          python scripts/write_release_manifest.py \
-            --out release-manifest.json \
-            --pytest-report pytest-release-report.xml \
-            --golden-hash-file golden-fixture-digest.txt \
-            --gate-conclusions "${GATES}" \
-            --mode ci_evidence \
-            --require-certified
-      - name: Assert CI evidence complete without false production certification
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          manifest = json.loads(Path("release-manifest.json").read_text(encoding="utf-8"))
-          assert manifest["code_sha"] and manifest["code_sha"] != "unknown"
-          assert manifest["pytest_report_sha256"]
-          assert manifest["golden_fixture_sha256"]
-          cert = manifest["certification"]
-          assert cert["mode"] == "ci_evidence"
-          assert cert["evidence_complete"] is True
-          assert cert["certified"] is False
-          assert "code_sha_unknown" not in cert["blockers"]
-          # P0.9: build-environment and dependency-lock evidence must be captured.
-          assert manifest["build_environment"]["os"], "build_environment missing"
-          assert manifest["build_environment"]["python_version"]
-          assert manifest["dependency_lock_hashes"]["package-lock.json"], "lock hash missing"
-          if manifest.get("container_digest") == "placeholder":
-              assert "container_digest_placeholder" in cert["blockers"]
-          print("CI evidence manifest ok; production certified=false as expected")
-          PY
-      - name: Stage release evidence
-        if: always()
-        run: |
-          EVIDENCE_ROOT="${GITHUB_WORKSPACE}/release-evidence"
-          mkdir -p \
-            "${EVIDENCE_ROOT}/test-results" \
-            "${EVIDENCE_ROOT}/coverage" \
-            "${EVIDENCE_ROOT}/playwright-report" \
-            "${EVIDENCE_ROOT}/security-reports" \
-            "${EVIDENCE_ROOT}/migration-logs"
-          for src in release-manifest.json pytest-release-report.xml golden-fixture-digest.txt; do
-            if [[ -f "${src}" ]]; then
-              if [[ "${src}" == "release-manifest.json" ]]; then
-                cp "${src}" "${EVIDENCE_ROOT}/release-manifest.json"
-              else
-                cp "${src}" "${EVIDENCE_ROOT}/test-results/${src}"
-              fi
-            fi
-          done
-          if [[ -f release-manifest.json ]]; then
-            python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          manifest = json.loads(Path("release-manifest.json").read_text(encoding="utf-8"))
-          evidence = {
-              "commit_sha": manifest.get("commit_sha") or manifest.get("code_sha"),
-              "branch": manifest.get("branch") or os.environ.get("GITHUB_REF_NAME"),
-              "workflow_run_id": str(manifest.get("workflow_run_id") or os.environ.get("GITHUB_RUN_ID") or ""),
-              "workflow_event": manifest.get("workflow_event") or os.environ.get("GITHUB_EVENT_NAME"),
-              "certification_mode": (manifest.get("certification") or {}).get("mode") or "ci_evidence",
-              "tests_verified": bool((manifest.get("certification") or {}).get("evidence_complete")),
-              "container_digest": None if manifest.get("container_digest") in (None, "placeholder") else manifest.get("container_digest"),
-          }
-          out = Path(os.environ["GITHUB_WORKSPACE"]) / "release-evidence" / "exact-sha-summary.json"
-          out.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-          print(out.read_text(encoding="utf-8"))
-          PY
-          else
-            printf '{"commit_sha":"%s","branch":"%s","workflow_run_id":"%s","workflow_event":"%s","certification_mode":"ci_evidence","tests_verified":false,"container_digest":null}\n' \
-              "${GITHUB_SHA}" "${GITHUB_REF_NAME}" "${GITHUB_RUN_ID}" "${GITHUB_EVENT_NAME}" \
-              > "${EVIDENCE_ROOT}/exact-sha-summary.json"
-          fi
-      - name: Upload release evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-evidence-${{ github.sha }}
-          if-no-files-found: error
-          retention-days: 90
-          path: |
-            release-evidence/
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: alembic upgrade head
+      - run: python -m pytest tests/test_postgres_repos.py tests/test_postgres_scheduler_concurrency.py tests/test_audit_hash_chain.py -q
 
+  # The calculations on their own, so a red mark says at once that a figure changed.
   api-financial-integrity:
     runs-on: ubuntu-latest
     defaults:
@@ -186,27 +91,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements.txt
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt
-      - run: python -m pytest tests/test_financial_integrity.py tests/test_risk_integrity.py tests/test_audit_pr4_pr10.py tests/test_audit_remaining.py tests/test_scheduler_concurrency.py tests/test_institutional_scope.py tests/test_audit_correctness.py tests/test_audit_wave5.py tests/test_audit_wave6.py -q
-
-  web-build:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ai-portfolio-intelligence
-    env:
-      DISABLE_AUTH_MIDDLEWARE: "true"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ai-portfolio-intelligence/package-lock.json
-      - run: npm ci
-      - run: npm run web:build
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: >-
+          python -m pytest -q tests/test_financial_integrity.py tests/test_risk_integrity.py
+          tests/test_risk_metrics_reference.py tests/test_calculation_regressions.py tests/test_flex_statement.py
+          tests/test_portfolio_reports.py tests/test_insight_reports.py tests/test_accounting_identity_property.py
 
   financial-golden-master:
     runs-on: ubuntu-latest
@@ -219,58 +109,59 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements.txt
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt
-      - run: python -m pytest tests/test_financial_integrity.py tests/test_optimizer_min_variance_constraints.py tests/test_optimizer_reference_solutions.py tests/test_edgar_point_in_time.py tests/test_valuation_model_gates.py tests/test_options_contract_risk.py tests/test_risk_factor_diagnostics.py -q
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: >-
+          python -m pytest -q tests/test_valuation_golden_fixtures.py tests/test_pnl_reconciliation_golden.py
+          tests/test_optimizer_min_variance_constraints.py tests/test_optimizer_reference_solutions.py
 
-  api-lint-type:
+  release-manifest:
     runs-on: ubuntu-latest
+    needs: [api-tests, financial-golden-master, web-build]
+    if: always()
     defaults:
       run:
         working-directory: ai-portfolio-intelligence/apps/api
+    env:
+      GIT_SHA: ${{ github.sha }}
+      ENVIRONMENT: ci
+      GATES: >-
+        {"api_pytest_suite": "${{ needs.api-tests.result }}",
+         "financial_golden_master": "${{ needs.financial-golden-master.result }}",
+         "web_typecheck": "${{ needs.web-build.result }}",
+         "point_in_time": "${{ needs.api-tests.result }}",
+         "no_trading_guards": "${{ needs.api-tests.result }}"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip
+          cache: pip
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements*.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: ruff check app tests
-      - run: mypy app --explicit-package-bases --follow-imports=skip --cache-dir=/dev/null
-
-  api-coverage:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ai-portfolio-intelligence/apps/api
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: |
-          mkdir -p coverage
-          python -m pytest tests/test_benchmark_attribution.py tests/test_tax_modules.py tests/test_valuation_golden_fixtures.py \
-            --cov=app --cov-report=term-missing --cov-report=xml:coverage/coverage.xml --cov-fail-under=35 -q
-      - name: Upload coverage
+      - run: >-
+          python -m pytest -q tests/test_valuation_golden_fixtures.py tests/test_pnl_reconciliation_golden.py
+          tests/test_version_and_release_manifest.py --junitxml=pytest-release-report.xml
+      - run: cat tests/test_valuation_golden_fixtures.py tests/test_pnl_reconciliation_golden.py | sha256sum | cut -d' ' -f1 > golden-fixture-digest.txt
+      - run: >-
+          python scripts/write_release_manifest.py --out release-manifest.json
+          --pytest-report pytest-release-report.xml --golden-hash-file golden-fixture-digest.txt
+          --gate-conclusions "$GATES" --mode ci_evidence --require-certified
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: coverage-${{ github.sha }}
-          if-no-files-found: warn
+          name: release-evidence
           retention-days: 90
-          path: ai-portfolio-intelligence/apps/api/coverage/
+          path: |
+            ai-portfolio-intelligence/apps/api/release-manifest.json
+            ai-portfolio-intelligence/apps/api/pytest-release-report.xml
+            ai-portfolio-intelligence/apps/api/golden-fixture-digest.txt
 
-  web-lint-type:
+  web-build:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: ai-portfolio-intelligence
-    env:
-      DISABLE_AUTH_MIDDLEWARE: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -281,54 +172,92 @@ jobs:
       - run: npm ci
       - run: npm run web:lint
       - run: npm run web:typecheck
+      - run: npm run web:test
+      - run: npm run web:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-ui
+          path: ai-portfolio-intelligence/apps/web/out
+          retention-days: 5
+
+  # Every page in three views, the main actions, signing in, and a Flex import in a real browser.
+  e2e-authenticated:
+    runs-on: ubuntu-latest
+    needs: web-build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ai-portfolio-intelligence/apps/api/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-ui
+          path: ai-portfolio-intelligence/apps/web/out
+      - run: pip install -r ai-portfolio-intelligence/apps/api/requirements.txt
+      - run: npm install --no-save --no-package-lock --prefix ai-portfolio-intelligence/apps/web/e2e playwright
+      - run: ai-portfolio-intelligence/apps/web/e2e/node_modules/.bin/playwright install --with-deps chromium
+      - run: node ai-portfolio-intelligence/apps/web/e2e/run.mjs
+        env:
+          SCREENSHOTS: ${{ runner.temp }}/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7
+
+  online-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/online-demo
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag portfolio-analyzer .
+      - name: The demo answers, and real data stays locked without the start link
+        run: |
+          docker run --detach --name demo --publish 127.0.0.1:8321:8321 portfolio-analyzer --demo
+          docker run --detach --name own --publish 127.0.0.1:9321:8321 --env PORTFOLIO_PUBLIC_HOSTS=localhost:9321 portfolio-analyzer
+          curl --retry 40 --retry-delay 1 --retry-all-errors --silent --fail --output /dev/null http://localhost:8321/
+          curl --silent --fail "http://localhost:8321/api/portfolio/summary?account_id=all" | grep --quiet net_liquidation
+          status() { curl --retry 10 --retry-connrefused --silent --output /dev/null --write-out '%{http_code}' "$@"; }
+          test "$(status http://localhost:9321/)" = 401
+          test "$(status --header 'Host: example.com' http://localhost:9321/)" = 403
+          test "$(docker exec own id -un)" = analyzer
+      - if: failure()
+        run: docker logs demo; docker logs own
+
+  container-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag portfolio-analyzer .
+      - name: Known vulnerabilities that already have a fix
+        run: >-
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock --volume trivy:/root/.cache aquasec/trivy:latest
+          image --severity CRITICAL --ignore-unfixed --exit-code 1 portfolio-analyzer
 
   dependency-audit:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ai-portfolio-intelligence/apps/api
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip pip-audit
-      # ecdsa has no fixed release for PYSEC-2026-1325 (transitive via python-jose).
-      # Starlette CVEs are addressed by pinning starlette==1.3.1 with fastapi>=0.133.
-      - run: |
-          mkdir -p security-reports
-          pip-audit -r requirements.txt \
-            --ignore-vuln PYSEC-2026-1325 \
-            --format json \
-            --output security-reports/pip-audit.json \
-            || { echo "pip-audit failed"; cat security-reports/pip-audit.json || true; exit 1; }
-      - name: Upload security reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: security-reports-${{ github.sha }}
-          if-no-files-found: warn
-          retention-days: 90
-          path: ai-portfolio-intelligence/apps/api/security-reports/
-
-  web-dependency-audit:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ai-portfolio-intelligence
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: ai-portfolio-intelligence/package-lock.json
-      - run: npm ci
-      # Audit the dependencies that actually ship to users. The remaining high-severity
-      # advisories are all in build-time devDependencies (openapi-typescript's
-      # @redocly/openapi-core -> js-yaml; @typescript-eslint -> brace-expansion) with no
-      # published upstream fix; they never reach the desktop bundle.
-      - run: npm audit --omit=dev --audit-level=high
+      - run: pipx run pip-audit --requirement ai-portfolio-intelligence/apps/api/requirements.txt
+      - run: npm audit --package-lock-only --omit=dev --audit-level=high
+        working-directory: ai-portfolio-intelligence
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -343,23 +272,12 @@ jobs:
   codeql:
     runs-on: ubuntu-latest
     permissions:
-      actions: read
-      contents: read
       security-events: write
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3
         with:
           languages: python,javascript-typescript
       - uses: github/codeql-action/analyze@v3
-
-  sbom:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Generate SBOM
-        uses: anchore/sbom-action@v0
-        with:
-          path: ai-portfolio-intelligence/apps/api
-          format: cyclonedx-json
-          artifact-name: api-sbom

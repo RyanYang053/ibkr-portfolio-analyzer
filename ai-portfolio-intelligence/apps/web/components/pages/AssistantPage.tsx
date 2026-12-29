@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError, request, withQuery } from "@/lib/api";
 import { useApp } from "@/lib/app";
+import SUGGESTIONS from "@/lib/suggestions.json";
 import { Markdown } from "@/lib/markdown";
 import type { AIStatus, ChatAnswer } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
@@ -13,8 +14,6 @@ import { Link } from "../Link";
 import { Button, Card, cx, Notice, PageHeader, Switch } from "../ui";
 
 type Message = { role: "user" | "model"; content: string; source?: string; error?: string | null };
-
-const SUGGESTIONS = ["What are my biggest risks?", "Did I beat the S&P 500?", "How concentrated am I?", "How much dividend income should I expect?", "Which losses could I harvest for taxes?"];
 
 export function AssistantPage() {
   const { account, t, mode } = useApp();

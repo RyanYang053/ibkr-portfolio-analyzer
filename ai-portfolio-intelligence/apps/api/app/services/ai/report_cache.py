@@ -1,58 +1,31 @@
+"""The latest AI report for each security and portfolio, kept in the local database."""
+
 from __future__ import annotations
 
+from threading import RLock
 from typing import Any
 
-from app.db.legacy_bridge import read_json_with_legacy, write_json_state
+from app.db.state_store import get_state_store
 from app.services.tenant_scope import scoped_record_key
 
-REPORTS_FILE = __import__("os").path.join(
-    __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.dirname(__file__)))),
-    "ai_reports.json",
-)
+_NAMESPACE, _KEY = "ai_reports", "cache"
+_lock = RLock()
 
 
 def _load_reports() -> dict[str, dict[str, Any]]:
-    data = read_json_with_legacy("ai_reports", "cache", REPORTS_FILE if __import__("os").path.exists(REPORTS_FILE) else None, default={})
+    data = get_state_store().read_json(_NAMESPACE, _KEY, default={})
     return data if isinstance(data, dict) else {}
 
 
-_ai_reports_cache: dict[str, dict[str, Any]] = _load_reports()
-
-
-def _save_reports() -> None:
-    write_json_state("ai_reports", "cache", _ai_reports_cache)
-    try:
-        import json
-
-        with open(REPORTS_FILE, "w", encoding="utf-8") as f:
-            json.dump(_ai_reports_cache, f, indent=2)
-    except Exception:
-        pass
-
-
-def _scoped_key(user_id: str, account_id: str, symbol: str, *, report_type: str = "stock") -> str:
-    return scoped_record_key(user_id, account_id, symbol.upper(), report_type)
-
-
 def get_cached_report(
-    symbol: str,
-    *,
-    user_id: str,
-    account_id: str,
-    report_type: str = "stock",
+    symbol: str, *, user_id: str, account_id: str, report_type: str = "stock"
 ) -> dict[str, Any] | None:
-    key = _scoped_key(user_id, account_id, symbol, report_type=report_type)
-    return _ai_reports_cache.get(key)
+    return _load_reports().get(scoped_record_key(user_id, account_id, symbol.upper(), report_type))
 
 
 def set_cached_report(
-    symbol: str,
-    report: dict[str, Any],
-    *,
-    user_id: str,
-    account_id: str,
-    report_type: str = "stock",
+    symbol: str, report: dict[str, Any], *, user_id: str, account_id: str, report_type: str = "stock"
 ) -> None:
-    key = _scoped_key(user_id, account_id, symbol, report_type=report_type)
-    _ai_reports_cache[key] = report
-    _save_reports()
+    key = scoped_record_key(user_id, account_id, symbol.upper(), report_type)
+    with _lock:
+        get_state_store().write_json(_NAMESPACE, _KEY, {**_load_reports(), key: report})

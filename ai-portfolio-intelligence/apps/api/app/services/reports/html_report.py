@@ -283,11 +283,11 @@ def render_report(
     if stress:
         sections.append(card("What if", table(("Assumed scenario", "Effect"), stress), half=True))
     if performance.get("drawdowns"):
-        rows = [
+        depths = [
             (percent(item["depth_percent"]), item["start"], item["bottom"], item["recovered"] or "not yet", str(item["days"]))
             for item in performance["drawdowns"]
         ]
-        sections.append(card("Worst drawdowns", table(("Depth", "Start", "Bottom", "Recovered", "Days"), rows)))
+        sections.append(card("Worst drawdowns", table(("Depth", "Start", "Bottom", "Recovered", "Days"), depths)))
 
     halves = [index for index, section in enumerate(sections) if section.startswith('<section class="card half">')]
     if len(halves) % 2:

@@ -25,7 +25,7 @@ class CurrentFxResolver(Protocol):
 
 
 class HistoricalFxResolver(Protocol):
-    def __call__(self, from_currency: str, to_currency: str, as_of: date) -> float: ...
+    def __call__(self, from_currency: str, to_currency: str, as_of: date, /) -> float: ...
 
 
 @dataclass(frozen=True)
@@ -307,9 +307,4 @@ def get_historical_exchange_rate(from_curr: str, to_curr: str, as_of: date) -> f
 
 
 def make_transaction_fx_resolver() -> HistoricalFxResolver:
-    def resolver(from_curr: str, to_curr: str, trade_date: date | None = None) -> float:
-        if trade_date is None:
-            raise ValueError("Dated FX resolver requires trade_date for historical conversion")
-        return get_historical_exchange_rate(from_curr, to_curr, trade_date)
-
-    return resolver
+    return get_historical_exchange_rate

@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-import json
 import math
-import os
 from collections import defaultdict
 from typing import Any, Callable
 
-from app.core.paths import writable_data_dir
+from pydantic import ValidationError
+
+from app.db.state_store import get_state_store
 from app.schemas.domain import InvestmentPolicyStatement, Position
 
-DATA_DIR = writable_data_dir()
-POLICY_FILE = os.path.join(DATA_DIR, "portfolio_policy.json")
+NAMESPACE = "portfolio_policy"
 
-DEFAULT_POLICY = {
+DEFAULT_POLICY: dict[str, Any] = {
     "target_equity_percent": 85.0,
     "target_cash_percent": 15.0,
     "target_bond_percent": 0.0,
@@ -28,39 +27,16 @@ DEFAULT_POLICY = {
 
 def get_portfolio_policy(account_id: str, *, user_id: str) -> InvestmentPolicyStatement:
     """Load the IPS policy for a tenant/account scope."""
-    from app.db.legacy_bridge import read_json_with_legacy, write_json_state
-    from app.services.tenant_scope import auth_scoped_defaults_enabled
-
-    record_key = f"{user_id}:{account_id}"
-    policy_path = os.path.join(DATA_DIR, f"portfolio_policy_{record_key.replace(':', '_')}.json")
-    data = read_json_with_legacy(
-        "portfolio_policy",
-        record_key,
-        policy_path if os.path.exists(policy_path) else None,
-        default=None,
-    )
-    if data is None:
-        if auth_scoped_defaults_enabled():
-            return InvestmentPolicyStatement(**DEFAULT_POLICY)
-        write_json_state("portfolio_policy", record_key, DEFAULT_POLICY)
-        return InvestmentPolicyStatement(**DEFAULT_POLICY)
-
+    data = get_state_store().read_json(NAMESPACE, f"{user_id}:{account_id}", default=None)
     try:
-        return InvestmentPolicyStatement(**data)
-    except Exception:
-        return InvestmentPolicyStatement(**DEFAULT_POLICY)
+        return InvestmentPolicyStatement.model_validate(data or DEFAULT_POLICY)
+    except ValidationError:
+        return InvestmentPolicyStatement.model_validate(DEFAULT_POLICY)
 
 
 def save_portfolio_policy(policy: InvestmentPolicyStatement, account_id: str, *, user_id: str) -> None:
     """Save the IPS policy for a tenant/account scope."""
-    from app.db.legacy_bridge import write_json_state
-
-    record_key = f"{user_id}:{account_id}"
-    write_json_state("portfolio_policy", record_key, policy.model_dump())
-    os.makedirs(DATA_DIR, exist_ok=True)
-    policy_path = os.path.join(DATA_DIR, f"portfolio_policy_{record_key.replace(':', '_')}.json")
-    with open(policy_path, "w", encoding="utf-8") as handle:
-        json.dump(policy.model_dump(), handle, indent=2)
+    get_state_store().write_json(NAMESPACE, f"{user_id}:{account_id}", policy.model_dump())
 
 
 def analyze_policy_drift(

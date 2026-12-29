@@ -13,7 +13,7 @@ import { Button, Card, cx, Delta, Empty, ErrorNotice, Field, Loaded, Notice, Pag
 
 export function RebalancePage() {
   const { account, t } = useApp();
-  const path = withQuery("/portfolio/rebalance", { account_id: account });
+  const path = withQuery("/portfolio/rebalance-plan", { account_id: account });
   const state = useResource<RebalanceState>(path);
   return (
     <div className="space-y-4">
@@ -45,7 +45,7 @@ function Planner({ state, account }: { state: RebalanceState; account: string })
     if (total > 100.0001) return;
     let active = true;
     const timer = setTimeout(() => {
-      request<RebalancePlan>(withQuery("/portfolio/rebalance/plan", query), { method: "POST", json: { targets, contribution: Number(contribution) || 0, allow_sells: sells, drift_band: Number(band) || 0 } }).then(
+      request<RebalancePlan>(withQuery("/portfolio/rebalance-plan", query), { method: "POST", json: { targets, contribution: Number(contribution) || 0, allow_sells: sells, drift_band: Number(band) || 0 } }).then(
         (answer) => active && (setPlan(answer), setError(null)),
         (reason: unknown) => active && setError(reason instanceof ApiError ? reason : new ApiError(0, String(reason))),
       );
@@ -65,7 +65,7 @@ function Planner({ state, account }: { state: RebalanceState; account: string })
   }
   async function save() {
     try {
-      await request(withQuery("/portfolio/rebalance/targets", query), { method: "PUT", json: { targets } });
+      await request(withQuery("/portfolio/rebalance-targets", query), { method: "PUT", json: { targets } });
       setSaved(true);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason : new ApiError(0, String(reason)));

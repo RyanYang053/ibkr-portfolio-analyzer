@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -803,7 +803,9 @@ def tax_lot_attribution(
     period_start = date_type.fromisoformat(ordered[0].date) if ordered else None
     period_end = date_type.fromisoformat(ordered[-1].date) if ordered else None
     profile = get_investor_profile(active_id, user_id=tenant_user_id(principal))
-    jurisdiction = "US" if profile.tax_residency == "US" else "CA" if profile.tax_residency == "Canada" else "OTHER"
+    jurisdiction: Literal["US", "CA", "OTHER"] = "OTHER"
+    if profile.tax_residency in {"US", "Canada"}:
+        jurisdiction = "US" if profile.tax_residency == "US" else "CA"
 
     try:
         result = build_tax_lot_attribution(

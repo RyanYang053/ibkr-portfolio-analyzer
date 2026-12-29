@@ -33,8 +33,8 @@ const RULES = { US: "US rules: first in, first out; long-term after one year", C
 function Residency({ report }: { report: TaxAccount }) {
   const { t, mode } = useApp();
   const path = withQuery("/portfolio/profile", { account_id: report.account_id });
-  const profile = useResource<Profile>(path);
-  if (mode === "static" || !profile.data) return null;
+  const profile = useResource<Profile>(mode === "static" ? null : path);
+  if (!profile.data) return null;
   return (
     <label className="flex items-center gap-2 text-sm text-muted">
       {t("Tax residency")}

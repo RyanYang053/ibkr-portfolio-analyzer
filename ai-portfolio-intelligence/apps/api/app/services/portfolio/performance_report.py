@@ -291,8 +291,8 @@ def _monthly_returns(rows: list[dict[str, Any]], benchmark: str, allow_mock: boo
     dates = [str(row["date"]) for row in rows]
     prices, _ = _benchmark(benchmark, dates, allow_mock)
     benchmark_growth: dict[int, float] = defaultdict(lambda: 1.0)
-    for day, before, after in zip(dates[1:], prices, prices[1:], strict=False):
-        benchmark_growth[int(day[:4])] *= after / before
+    for label, before, after in zip(dates[1:], prices, prices[1:], strict=False):
+        benchmark_growth[int(label[:4])] *= after / before
     years: list[dict[str, Any]] = []
     for year in sorted({year for year, _ in growth}, reverse=True):
         months = {month: value for (row_year, month), value in growth.items() if row_year == year}
@@ -367,10 +367,15 @@ def _broker_check(rows: list[dict[str, Any]], reported: dict[str, Any] | None) -
     dates = [str(row["date"]) for row in rows]
     first = max(bisect_right(dates, opening) - 1, 0)
     last = bisect_right(dates, reported["period_end"])
-    values = [row.get("investment_return_percent") for row in rows[first + 1 : last]]
-    if not values or any(value is None for value in values):
+    covered = rows[first + 1 : last]
+    factors = [
+        1.0 + float(row["investment_return_percent"]) / 100.0
+        for row in covered
+        if row.get("investment_return_percent") is not None
+    ]
+    if not factors or len(factors) < len(covered):
         return None
-    ours = (math.prod(1.0 + float(value) / 100.0 for value in values) - 1.0) * 100.0
+    ours = (math.prod(factors) - 1.0) * 100.0
     theirs = float(reported["twr_percent"])
     return {
         "period_start": reported["period_start"],

@@ -136,7 +136,7 @@ def build_rebalance_plan(
     candidates = [line for line in lines if (line.target - line.value) / total * 100.0 > band and line.trade == 0]
     _buy(candidates, budget)
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     bought = gains = 0.0
     for line in lines:
         quantity = max(float(line.trade), -line.quantity)

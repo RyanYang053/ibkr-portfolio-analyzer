@@ -88,7 +88,7 @@ def decision_queue(
                     "implementation_status": row.get("implementation_status") or "blocked",
                     "blockers": row.get("blockers") or [],
                     "gates_failed": [
-                        g.get("gate") or g.get("gate_id")
+                        str(g.get("gate") or g.get("gate_id") or "")
                         for g in (row.get("gates") or [])
                         if isinstance(g, dict) and not g.get("passed", True)
                     ],

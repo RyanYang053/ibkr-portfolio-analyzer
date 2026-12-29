@@ -49,7 +49,7 @@ def build_security_report(
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         loaded = dict(zip(loaders, pool.map(attempt, loaders.values()), strict=True))
-    prices = [
+    prices: list[dict[str, Any]] = [
         {"date": str(row["date"]), "close": round(float(row["close"]), 4)} for row in loaded["prices"] or [] if row.get("close")
     ]
     technicals = None

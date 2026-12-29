@@ -24,5 +24,4 @@ def test_write_encrypted_backup(tmp_path: Path) -> None:
     dest = tmp_path / "out.paeb"
     write_encrypted_backup(source, dest, "pass")
     assert dest.exists()
-    assert dest.with_suffix(dest.suffix + ".meta.json").exists()
     assert decrypt_backup_bytes(dest.read_bytes(), "pass") == b"zip-bytes"

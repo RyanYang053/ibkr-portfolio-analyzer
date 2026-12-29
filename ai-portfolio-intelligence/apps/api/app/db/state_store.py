@@ -215,7 +215,7 @@ def ensure_sql_state_table() -> None:
         from app.db.session import engine
         from app.models.professional_state import ProfessionalStateRecord
 
-        ProfessionalStateRecord.__table__.create(bind=engine, checkfirst=True)
+        ProfessionalStateRecord.metadata.create_all(bind=engine, tables=[ProfessionalStateRecord.metadata.tables[ProfessionalStateRecord.__tablename__]])
         _SQLITE_TABLE_READY = True
     except SQLAlchemyError:
         # Table may already exist via Alembic; reads/writes will surface real errors.

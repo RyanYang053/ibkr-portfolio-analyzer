@@ -1,13 +1,13 @@
-import json
-import os
+from typing import Any
 
-from app.core.paths import writable_data_dir
+from pydantic import ValidationError
+
+from app.db.state_store import get_state_store
 from app.schemas.domain import InvestorProfile, Position, Recommendation
 
-DATA_DIR = writable_data_dir()
-PROFILE_FILE = os.path.join(DATA_DIR, "investor_profile.json")
+NAMESPACE = "investor_profile"
 
-DEFAULT_PROFILE = {
+DEFAULT_PROFILE: dict[str, Any] = {
     "objective": "Growth",
     "time_horizon_years": 10,
     "risk_tolerance": "High",
@@ -43,36 +43,18 @@ def _default_residency(account_id: str) -> str:
 
 def get_investor_profile(account_id: str, *, user_id: str) -> InvestorProfile:
     """Load the investor profile for a tenant/account scope."""
-    from app.db.legacy_bridge import read_json_with_legacy
-
-    record_key = f"{user_id}:{account_id}"
-    profile_path = os.path.join(DATA_DIR, f"investor_profile_{record_key.replace(':', '_')}.json")
-    data = read_json_with_legacy(
-        "investor_profile",
-        record_key,
-        profile_path if os.path.exists(profile_path) else None,
-        default=None,
-    )
-    if data is None:
-        # Not saved: a default the user never confirmed must keep following the account.
-        return InvestorProfile(**{**DEFAULT_PROFILE, "tax_residency": _default_residency(account_id)})
-
+    data = get_state_store().read_json(NAMESPACE, f"{user_id}:{account_id}", default=None)
+    # The default is not saved: until the user confirms it, it must keep following the account.
+    default = {**DEFAULT_PROFILE, "tax_residency": _default_residency(account_id)}
     try:
-        return InvestorProfile(**data)
-    except Exception:
-        return InvestorProfile(**DEFAULT_PROFILE)
+        return InvestorProfile.model_validate(data or default)
+    except ValidationError:
+        return InvestorProfile.model_validate(default)
 
 
 def save_investor_profile(profile: InvestorProfile, account_id: str, *, user_id: str) -> None:
     """Save the investor profile for a tenant/account scope."""
-    from app.db.legacy_bridge import write_json_state
-
-    record_key = f"{user_id}:{account_id}"
-    write_json_state("investor_profile", record_key, profile.model_dump())
-    os.makedirs(DATA_DIR, exist_ok=True)
-    profile_path = os.path.join(DATA_DIR, f"investor_profile_{record_key.replace(':', '_')}.json")
-    with open(profile_path, "w", encoding="utf-8") as f:
-        json.dump(profile.model_dump(), f, indent=2)
+    get_state_store().write_json(NAMESPACE, f"{user_id}:{account_id}", profile.model_dump())
 
 
 def check_position_suitability(profile: InvestorProfile, position: Position) -> list[str]:

@@ -4,13 +4,16 @@
  *
  *   node e2e/run.mjs            needs `npm run web:build`, Playwright with Chromium, and
  *                               PYTHON pointing at an environment with the API's packages
+ *   node e2e/run.mjs _site /ibkr-portfolio-analyzer
+ *                               checks the online demo made by scripts/build_pages.py
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join, normalize } from "node:path";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const API = join(import.meta.dirname, "../../api");
@@ -69,7 +72,7 @@ async function crawl(browser, base) {
       let path = "/";
       const page = await openPage(context, () => `${name} ${path}`);
       for (path of PAGES) {
-        await page.goto(new URL(path, base).href);
+        await page.goto(base + path.slice(1));
         await settled(page);
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (extra > 0) problems.push(`${name} ${path}: ${extra}px wider than the screen`);
@@ -133,7 +136,7 @@ async function interact(browser, base) {
   await page.getByRole("button", { name: "Switch to English" }).click();
 
   step = "rebalance";
-  await page.goto(new URL("/rebalance/", base).href);
+  await page.goto(`${base}rebalance/`);
   await settled(page);
   await page.getByText("Nothing to do").waitFor();
   await page.getByRole("spinbutton", { name: "New money to invest" }).fill("5000");
@@ -144,7 +147,7 @@ async function interact(browser, base) {
   await page.getByRole("button", { name: "Saved" }).waitFor();
 
   step = "watchlist";
-  await page.goto(new URL("/watchlist/", base).href);
+  await page.goto(`${base}watchlist/`);
   await settled(page);
   await page.getByRole("textbox", { name: "Ticker" }).fill("cost");
   await page.getByRole("spinbutton", { name: "Buy below" }).fill("100000");
@@ -154,7 +157,7 @@ async function interact(browser, base) {
   await page.getByRole("button", { name: "Remove COST" }).waitFor({ state: "detached" });
 
   step = "assistant";
-  await page.goto(new URL("/assistant/", base).href);
+  await page.goto(`${base}assistant/`);
   await settled(page);
   await page.getByRole("button", { name: "What are my biggest risks?" }).click();
   await page.getByRole("heading", { name: "Risk", level: 3 }).waitFor();
@@ -217,17 +220,94 @@ async function ownData(browser, folder) {
   }
 }
 
-const folder = mkdtempSync(join(tmpdir(), "portfolio-e2e-"));
+/** Serves a folder the way GitHub Pages does. */
+async function serve(folder, basePath) {
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".txt": "text/plain" };
+  const server = createServer((request, response) => {
+    const path = decodeURIComponent(new URL(request.url, "http://x").pathname);
+    let file = path.startsWith(`${basePath}/`) ? join(folder, normalize(path.slice(basePath.length))) : "";
+    if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    const found = Boolean(file) && existsSync(file);
+    response.writeHead(found ? 200 : 404, { "Content-Type": `${types[extname(file)] ?? "application/octet-stream"}; charset=utf-8` });
+    response.end(readFileSync(found ? file : join(folder, "404.html")));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${server.address().port}${basePath}/`, stop: () => server.close() };
+}
+
+async function onlineDemo(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  let step = "start";
+  const page = await openPage(context, () => `online demo, ${step}`);
+  await page.goto(base);
+  await settled(page);
+  const menu = page.getByRole("navigation", { name: "Pages" });
+  for (const account of ["All accounts", "Demo US Margin · USD", "Demo Canadian Cash · CAD"]) {
+    await page.getByRole("combobox", { name: "Account" }).selectOption({ label: account });
+    for (const name of ["Performance", "Holdings", "Risk", "Income", "Taxes", "Trades", "Watchlist", "Rebalance", "Settings", "Overview"]) {
+      step = `${account}, ${name}`;
+      await menu.getByRole("link", { name }).click();
+      if (name !== "Overview") await page.getByRole("heading", { level: 1, name }).waitFor();
+      await settled(page);
+      if (name === "Overview" || name === "Performance") {
+        for (const period of await page.getByRole("radiogroup", { name: "Period" }).first().getByRole("radio").all()) {
+          await period.click();
+          await settled(page);
+        }
+      }
+      if (name === "Holdings" || name === "Trades") {
+        const links = page.locator('main a[href*="/security/"]');
+        const count = await links.count();
+        assert.ok(count > 0);
+        for (let index = 0; index < count; index += 1) {
+          step = `${account}, ${name}, link ${index}`;
+          await links.nth(index).click();
+          await page.getByText("Fundamentals", { exact: true }).waitFor();
+          await page.goBack();
+          await links.first().waitFor();
+        }
+      }
+    }
+  }
+  step = "report";
+  await menu.getByRole("link", { name: "Performance" }).click();
+  await page.getByRole("button", { name: "Report" }).click();
+  await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save report" }).click()]);
+  for (const language of ["en", "zh"]) {
+    step = `assistant, ${language}`;
+    await page.evaluate((lang) => localStorage.setItem("portfolio-analyzer", JSON.stringify({ lang })), language);
+    for (let index = 0; index < 5; index += 1) {
+      await page.goto(`${base}assistant/`);
+      await settled(page);
+      await page.locator("main li button").nth(index).click();
+      await page.locator(".prose-answer h3").first().waitFor();
+    }
+  }
+  await context.close();
+}
+
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
-const demo = await startApp(Number(process.env.PORT ?? 8461), "--demo");
-try {
-  await crawl(browser, demo.url);
-  await Promise.all([interact(browser, demo.url), ownData(browser, folder)]);
-} finally {
-  demo.stop();
-  await browser.close();
-  rmSync(folder, { recursive: true, force: true });
+const [site, basePath = ""] = process.argv.slice(2);
+if (site) {
+  const server = await serve(site, basePath);
+  try {
+    await Promise.all([crawl(browser, server.url), onlineDemo(browser, server.url)]);
+  } finally {
+    server.stop();
+    await browser.close();
+  }
+} else {
+  const folder = mkdtempSync(join(tmpdir(), "portfolio-e2e-"));
+  const demo = await startApp(Number(process.env.PORT ?? 8461), "--demo");
+  try {
+    await crawl(browser, demo.url);
+    await Promise.all([interact(browser, demo.url), ownData(browser, folder)]);
+  } finally {
+    demo.stop();
+    await browser.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 assert.deepEqual([...new Set(problems)], []);
-console.log(`Checked ${PAGES.length} pages in ${Object.keys(VIEWS).length} views, the main actions, and a Flex import.`);
+console.log(`No problems on ${PAGES.length} pages in ${Object.keys(VIEWS).length} views and in the main actions.`);

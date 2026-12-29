@@ -156,10 +156,7 @@ def test_critical_audit_action_fails_when_persistence_fails(monkeypatch):
         )
 
 
-@pytest.mark.skipif(
-    os.getenv("PERSISTENCE_BACKEND") != "postgres" or not os.getenv("DATABASE_URL"),
-    reason="Postgres audit hash chain integration requires DATABASE_URL and PERSISTENCE_BACKEND=postgres",
-)
+@pytest.mark.skipif(not os.getenv("DATABASE_URL", "").startswith("postgresql"), reason="needs DATABASE_URL of a Postgres database")
 def test_postgres_audit_chain_and_immutability(monkeypatch):
     from app.db.session import SessionLocal
 

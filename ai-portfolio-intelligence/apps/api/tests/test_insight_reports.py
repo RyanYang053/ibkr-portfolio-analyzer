@@ -262,7 +262,7 @@ def client(monkeypatch):
 
 @pytest.mark.parametrize("scope", ["all", "MOCK-001", "MOCK-002"])
 def test_endpoints_answer_for_every_scope(client, scope):
-    for path in ("trades", "tax-report", "price-trends", "rebalance"):
+    for path in ("trades", "tax-report", "price-trends", "rebalance-plan"):
         answer = client.get(f"/portfolio/{path}?account_id={scope}")
         assert answer.status_code == 200, (path, answer.text)
     taxes = client.get(f"/portfolio/tax-report?account_id={scope}").json()["accounts"]
@@ -270,13 +270,13 @@ def test_endpoints_answer_for_every_scope(client, scope):
 
 
 def test_rebalance_round_trip(client):
-    state = client.get("/portfolio/rebalance?account_id=all").json()
+    state = client.get("/portfolio/rebalance-plan?account_id=all").json()
     targets = {row["key"]: 4.0 for row in state["holdings"]}
-    plan = client.post("/portfolio/rebalance/plan?account_id=all", json={"targets": targets})
+    plan = client.post("/portfolio/rebalance-plan?account_id=all", json={"targets": targets})
     assert plan.status_code == 200 and plan.json()["distance_after"] < plan.json()["distance_before"]
-    assert client.put("/portfolio/rebalance/targets?account_id=all", json={"targets": targets}).json()["saved"] is True
-    assert client.get("/portfolio/rebalance?account_id=all").json()["holdings"][0]["target_percent"] == 4.0
-    too_much = client.post("/portfolio/rebalance/plan?account_id=all", json={"targets": {k: 50 for k in targets}})
+    assert client.put("/portfolio/rebalance-targets?account_id=all", json={"targets": targets}).json()["saved"] is True
+    assert client.get("/portfolio/rebalance-plan?account_id=all").json()["holdings"][0]["target_percent"] == 4.0
+    too_much = client.post("/portfolio/rebalance-plan?account_id=all", json={"targets": {k: 50 for k in targets}})
     assert too_much.status_code == 422 and "at most 100%" in too_much.json()["detail"]
 
 

@@ -402,8 +402,7 @@ def _option_stress_loss(
         contract = require_contract(position.con_id)
         spot = underlying_spot if underlying_spot and underlying_spot > 0 else None
         if spot is None:
-            resolved, _source = _resolve_underlying_spot(position, positions)
-            spot = resolved
+            spot, _source = _resolve_underlying_spot(position, positions)
 
         resolved_iv = implied_volatility if implied_volatility > 0 else None
         resolved_rf = risk_free_rate if risk_free_rate > 0 else None
@@ -742,7 +741,7 @@ def calculate_advanced_risk_metrics(
     heuristic_style_classification = factor_exposures
     measured_exposures: dict[str, float] = {}
     factor_quality = "heuristic_current_exposure"
-    factor_metadata: dict[str, str] = {}
+    factor_metadata: dict[str, Any] = {}
     factor_diagnostics: dict[str, object] = {}
     if enough_history and account_returns_by_date:
         from app.services.risk.factor_model import compute_measured_factor_exposures
@@ -753,7 +752,7 @@ def calculate_advanced_risk_metrics(
             end_date=end_date,
             allow_mock=allow_mock,
         )
-        factor_diagnostics = factor_metadata.get("diagnostics", {}) if isinstance(factor_metadata, dict) else {}
+        factor_diagnostics = factor_metadata.get("diagnostics") or {}
     factor_model_status = factor_quality
     reported_factor_exposures = measured_exposures if measured_exposures else {}
     stress_tests, stress_excluded = _stress_tests(positions, summary, total_value)
@@ -783,8 +782,10 @@ def calculate_advanced_risk_metrics(
 
             # The matrix comes back in its own order, which the weights below must follow.
             symbols, covariance = _covariance_matrix(asset_returns)
+            symbols = [str(symbol) for symbol in symbols]
             if covariance:
-                weights = {}
+                # Signed: a short that moves against the rest of the portfolio lowers its risk.
+                weights: dict[str, float] = {}
                 modeled_value = 0.0
                 for position in positions:
                     if position.symbol not in symbols:
@@ -794,7 +795,7 @@ def calculate_advanced_risk_metrics(
                         from app.services.broker.ibkr_readonly import get_exchange_rate
 
                         rate = get_exchange_rate(position.currency, summary.base_currency)
-                    weights[position.symbol] = weights.get(position.symbol, 0.0) + abs(position.market_value * rate)
+                    weights[position.symbol] = weights.get(position.symbol, 0.0) + position.market_value * rate
                     modeled_value += abs(position.market_value * rate)
                 if modeled_value > 0:
                     normalized = {symbol: weights.get(symbol, 0.0) / modeled_value for symbol in symbols}
@@ -912,6 +913,14 @@ def calculate_advanced_risk_metrics(
         value = metrics.get(name)
         return round(float(value), digits) if value is not None and math.isfinite(float(value)) else None
 
+    def scaled_drawdown(name: str, scale: float = 1.0) -> float | None:
+        value = drawdown_stats.get(name)
+        return round(float(value) * scale, 2) if value is not None else None
+
+    def whole_days(name: str) -> int | None:
+        value = drawdown_stats.get(name)
+        return int(value) if value is not None else None
+
     return AdvancedRiskMetrics(
         max_drawdown=rounded("max_drawdown"),
         volatility=rounded("volatility"),
@@ -938,18 +947,10 @@ def calculate_advanced_risk_metrics(
         down_capture=rounded("down_capture"),
         up_down_capture=rounded("up_down_capture"),
         batting_average=rounded("batting_average", 4),
-        calmar_ratio=(
-            round(float(drawdown_stats["calmar_ratio"]), 2)
-            if drawdown_stats.get("calmar_ratio") is not None
-            else None
-        ),
-        ulcer_index=(
-            round(float(drawdown_stats["ulcer_index"]) * 100.0, 2)
-            if drawdown_stats.get("ulcer_index") is not None
-            else None
-        ),
-        max_drawdown_duration_days=drawdown_stats.get("max_drawdown_duration_days"),
-        recovery_duration_days=drawdown_stats.get("recovery_duration_days"),
+        calmar_ratio=scaled_drawdown("calmar_ratio"),
+        ulcer_index=scaled_drawdown("ulcer_index", 100.0),
+        max_drawdown_duration_days=whole_days("max_drawdown_duration_days"),
+        recovery_duration_days=whole_days("recovery_duration_days"),
         risk_contribution={key: round(value * 100.0, 2) for key, value in risk_contribution.items()},
         risk_contribution_pct=risk_contribution_pct,
         contribution_to_variance_percent=risk_contribution_pct,

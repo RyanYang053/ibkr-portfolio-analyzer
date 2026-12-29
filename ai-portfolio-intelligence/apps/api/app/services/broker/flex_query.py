@@ -7,7 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -78,7 +78,7 @@ ACTIVITY_TYPE_MAP = {
 @dataclass
 class FlexParseResult:
     transactions: list[Transaction] = field(default_factory=list)
-    rejected_rows: list[dict[str, str]] = field(default_factory=list)
+    rejected_rows: list[dict[str, Any]] = field(default_factory=list)
     imported_sections: list[str] = field(default_factory=list)
     report_period_start: Optional[date] = None
     report_period_end: Optional[date] = None
@@ -94,10 +94,11 @@ class FlexParseResult:
 def configured_flex_token() -> str | None:
     if is_desktop_local():
         try:
-            return get_secret_store().get("ibkr_flex_token")
+            stored = get_secret_store().get("ibkr_flex_token")
         except RuntimeError:
-            # Keychain unavailable: treat as unconfigured rather than crash status checks.
-            return None
+            # A container or a bare Linux session has no keychain; the environment variable serves there.
+            stored = None
+        return stored or settings.ibkr_flex_token
     return settings.ibkr_flex_token
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from app.schemas.domain import FundamentalSnapshot, recent_mock_date
 from app.services.demo import market
@@ -36,7 +37,7 @@ def demo_fundamentals(symbol: str) -> FundamentalSnapshot:
 
     name = symbol.upper()
     info = classify_security(name)
-    base = {"symbol": name, "period": "TTM", "report_date": recent_mock_date(42)}
+    base: dict[str, Any] = {"symbol": name, "period": "TTM", "report_date": recent_mock_date(42)}
     if name in _BANKS:
         growth, roe, price_to_book, margin, multiple = _BANKS[name]
         return FundamentalSnapshot(

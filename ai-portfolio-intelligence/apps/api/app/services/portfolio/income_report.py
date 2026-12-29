@@ -119,7 +119,7 @@ def build_income_report(
                 "basis": basis,
             }
         )
-    sold = [
+    sold: list[dict[str, Any]] = [
         {
             "symbol": symbol,
             "name": symbol,

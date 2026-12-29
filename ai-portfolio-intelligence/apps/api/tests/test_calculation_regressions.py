@@ -331,3 +331,38 @@ def test_demo_holidays_match_the_exchange_calendar():
 
     days = [date(2023, 1, 3) + timedelta(days=step) for step in range(4 * 365)]
     assert [day for day in days if is_session(day) != is_us_equity_trading_day(day)] == []
+
+
+def test_notes_and_reports_stay_in_the_data_folder():
+    """They used to be copied into the source folder as well, where git or a later demo could pick them up."""
+    from pathlib import Path
+
+    from app.services.ai import report_cache
+    from app.services.ai.report_cache import get_cached_report, set_cached_report
+    from app.services.ai.thesis_tracker import get_thesis, update_thesis
+
+    update_thesis("KO", "private", [], [], user_id="me")
+    set_cached_report("KO", {"text": "private"}, user_id="me", account_id="U1")
+    assert get_thesis("KO", user_id="me")["thesis"] == "private"
+    assert get_cached_report("KO", user_id="me", account_id="U1") == {"text": "private"}
+    root = Path(report_cache.__file__).parents[3]
+    assert not (root / "theses.json").exists() and not (root / "ai_reports.json").exists()
+
+
+def test_a_short_hedge_lowers_risk(monkeypatch):
+    """Shorts were counted by absolute value, as if they added to the risk they offset."""
+    from app.services.demo.accounts import demo_history
+
+    monkeypatch.setattr("app.core.config.settings.broker_mode", "mock_ibkr_readonly")
+    adapter = MockIBKRAdapter()
+    summary, positions = adapter.get_account_summary("MOCK-001"), adapter.get_positions("MOCK-001")
+    qqq = next(row for row in positions if row.symbol == "QQQ")
+    hedged = [
+        row if row is not qqq
+        else row.model_copy(update={"quantity": -row.quantity, "market_value": -row.market_value})
+        for row in positions
+    ]
+    before = calculate_advanced_risk_metrics(positions, summary, demo_history("MOCK-001")).risk_contribution_pct
+    after = calculate_advanced_risk_metrics(hedged, summary, demo_history("MOCK-001")).risk_contribution_pct
+    assert before["QQQ"] > 5 and after["QQQ"] < 0
+    assert sum(after.values()) == pytest.approx(100, abs=0.2)

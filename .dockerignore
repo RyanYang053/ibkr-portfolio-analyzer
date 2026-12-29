@@ -1,0 +1,12 @@
+*
+!ai-portfolio-intelligence/package.json
+!ai-portfolio-intelligence/package-lock.json
+!ai-portfolio-intelligence/apps/web
+!ai-portfolio-intelligence/apps/desktop/package.json
+!ai-portfolio-intelligence/apps/api/requirements.txt
+!ai-portfolio-intelligence/apps/api/app
+**/node_modules
+**/.next
+**/out
+**/__pycache__
+**/web_dist

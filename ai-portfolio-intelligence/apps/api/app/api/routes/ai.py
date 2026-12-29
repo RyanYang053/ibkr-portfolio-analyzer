@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-import os
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,7 +9,7 @@ from app.api.account_deps import resolve_authorized_account_id, resolve_portfoli
 from app.api.auth_deps import Principal, get_current_principal, require_scope
 from app.api.deps import broker_not_configured_error, get_broker_adapter
 from app.core.audit import log_audit_action
-from app.core.paths import writable_data_dir
+from app.db.state_store import get_state_store
 from app.services.ai.client import (
     DEFAULT_BASE_URLS,
     DEFAULT_MODELS,
@@ -34,9 +32,6 @@ router = APIRouter(
     dependencies=[Depends(get_current_principal)],
 )
 
-DATA_DIR = writable_data_dir()
-SETTINGS_FILE = os.path.join(DATA_DIR, "schedule_settings.json")
-RUNS_FILE = os.path.join(DATA_DIR, "schedule_runs.json")
 
 
 class AIConfigureRequest(BaseModel):
@@ -64,52 +59,27 @@ class ScheduledAnalyzeRequest(BaseModel):
 
 
 def _load_settings() -> dict[str, Any]:
-    from app.db.legacy_bridge import read_json_with_legacy, write_json_state
-
     default = {
         "enabled": False,
         "morning_time": "09:30",
         "midday_time": "12:30",
         "night_time": "20:00",
     }
-    data = read_json_with_legacy("ai_schedule", "settings", SETTINGS_FILE if os.path.exists(SETTINGS_FILE) else None, default=None)
-    if isinstance(data, dict):
-        return data
-    write_json_state("ai_schedule", "settings", default)
-    return default
+    data = get_state_store().read_json("ai_schedule", "settings", default=None)
+    return data if isinstance(data, dict) else default
 
 
 def _save_settings(settings: dict[str, Any]) -> None:
-    from app.db.legacy_bridge import write_json_state
-
-    write_json_state("ai_schedule", "settings", settings)
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=2)
-
-
-def _seed_initial_runs() -> list[dict[str, Any]]:
-    return []
+    get_state_store().write_json("ai_schedule", "settings", settings)
 
 
 def _load_runs() -> list[dict[str, Any]]:
-    from app.db.legacy_bridge import read_json_with_legacy, write_json_state
-
-    data = read_json_with_legacy("ai_schedule", "runs", RUNS_FILE if os.path.exists(RUNS_FILE) else None, default=None)
-    if isinstance(data, list):
-        return data
-    runs = _seed_initial_runs()
-    write_json_state("ai_schedule", "runs", runs)
-    return runs
+    data = get_state_store().read_json("ai_schedule", "runs", default=None)
+    return data if isinstance(data, list) else []
 
 
 def _save_runs(runs: list[dict[str, Any]]) -> None:
-    from app.db.legacy_bridge import write_json_state
-
-    write_json_state("ai_schedule", "runs", runs)
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(RUNS_FILE, "w", encoding="utf-8") as f:
-        json.dump(runs, f, indent=2)
+    get_state_store().write_json("ai_schedule", "runs", runs)
 
 
 def _provider_status() -> dict[str, object]:

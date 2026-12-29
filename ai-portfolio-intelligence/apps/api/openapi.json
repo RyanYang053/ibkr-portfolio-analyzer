@@ -8603,10 +8603,10 @@
         ]
       }
     },
-    "/portfolio/rebalance": {
+    "/portfolio/rebalance-plan": {
       "get": {
         "description": "Current weights and the saved targets.",
-        "operationId": "rebalance_state_portfolio_rebalance_get",
+        "operationId": "rebalance_state_portfolio_rebalance_plan_get",
         "parameters": [
           {
             "in": "query",
@@ -8631,7 +8631,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Rebalance State Portfolio Rebalance Get",
+                  "title": "Response Rebalance State Portfolio Rebalance Plan Get",
                   "type": "object"
                 }
               }
@@ -8653,56 +8653,7 @@
         "tags": [
           "portfolio"
         ]
-      }
-    },
-    "/portfolio/rebalance-proposal": {
-      "get": {
-        "operationId": "rebalance_proposal_portfolio_rebalance_proposal_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Account Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Rebalance Proposal",
-        "tags": [
-          "portfolio"
-        ]
-      }
-    },
-    "/portfolio/rebalance/plan": {
+      },
       "post": {
         "description": "Whole-share trades that move the account toward the targets. Never sent to IBKR.",
         "operationId": "rebalance_plan_portfolio_rebalance_plan_post",
@@ -8764,7 +8715,54 @@
         ]
       }
     },
-    "/portfolio/rebalance/targets": {
+    "/portfolio/rebalance-proposal": {
+      "get": {
+        "operationId": "rebalance_proposal_portfolio_rebalance_proposal_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebalance Proposal",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/rebalance-targets": {
       "put": {
         "operationId": "save_targets_portfolio_rebalance_targets_put",
         "parameters": [

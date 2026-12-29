@@ -1,3 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ibkr-portfolio-analyzer"
+description = "Private, read-only analytics for Interactive Brokers portfolios, on your own computer."
+license = "MIT"
+requires-python = ">=3.12"
+dynamic = ["version", "dependencies"]
+keywords = ["ibkr", "interactive-brokers", "portfolio", "dividends", "risk", "tax", "mcp"]
+
+[project.urls]
+Homepage = "https://github.com/RyanYang053/ibkr-portfolio-analyzer"
+
+[project.optional-dependencies]
+claude = ["anthropic>=2.25"]
+postgres = ["psycopg[binary]>=3.2", "alembic>=1.14"]
+
+[project.scripts]
+portfolio-analyzer = "app.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "app.version.__version__" }
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+namespaces = true
+
+# app/web_dist holds the built UI; the release workflow copies it there.
+[tool.setuptools.package-data]
+"*" = ["*.csv", "*.md", "web_dist/**/*"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py312"
@@ -27,11 +61,32 @@ python_version = "3.12"
 ignore_missing_imports = true
 explicit_package_bases = true
 
+# Older modules that still have type errors. Fix one and remove it from this list; do not add to it.
 [[tool.mypy.overrides]]
 module = [
-    "app.services.*",
-    "app.api.routes.*",
-    "app.api.user_store",
-    "app.worker",
+    "app.db.migrations.env",
+    "app.schemas.instrument",
+    "app.services.ai.report_generator",
+    "app.services.ai.structured_outputs",
+    "app.services.attribution.daily_series",
+    "app.services.attribution.engine",
+    "app.services.decision_center.outcome_tracker",
+    "app.services.fundamentals.concept_resolver",
+    "app.services.fundamentals.providers.edgar_provider",
+    "app.services.fundamentals.sector_models",
+    "app.services.governance.runtime_gate",
+    "app.services.journal.analytics",
+    "app.services.notifications.outbox",
+    "app.services.options.ibkr_options_provider",
+    "app.services.options.market_inputs",
+    "app.services.portfolio.benchmark_returns",
+    "app.services.portfolio.period_mark_engine",
+    "app.services.portfolio_construction.advanced_optimizer",
+    "app.services.portfolio_construction.optimizer",
+    "app.services.portfolio_construction.replacement_universe",
+    "app.services.scoring.decision_engine",
+    "app.services.scoring.stock_score",
+    "app.services.validation.methodology_validation",
+    "app.services.valuation.models.dcf",
 ]
 ignore_errors = true

@@ -28,12 +28,12 @@ function firstArgument(source, start) {
 }
 
 export function translatedTexts() {
-  const found = new Set();
+  const found = new Set(JSON.parse(readFileSync(join(ROOT, "lib/suggestions.json"), "utf8")));
   for (const file of [...files("app"), ...files("components")]) {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/(?<![\w.])t\(/g)) for (const text of firstArgument(source, match.index + match[0].length - 1)) found.add(text);
     // Texts kept in constants and translated where they are shown.
-    for (const [, body] of source.matchAll(/^(?:export )?const (?:NAVIGATION|SETTINGS|SUGGESTIONS|LIMITS|RULES|PROVIDERS)\b([\s\S]*?);$/gm)) {
+    for (const [, body] of source.matchAll(/^(?:export )?const (?:NAVIGATION|SETTINGS|LIMITS|RULES|PROVIDERS)\b([\s\S]*?);$/gm)) {
       for (const [, name, text] of body.matchAll(/(?:(\w+): )?"((?:[^"\\]|\\.)*)"/g)) {
         if (!["href", "words", "name"].includes(name ?? "") && /^[A-Z].*[a-z]/.test(text)) found.add(JSON.parse(`"${text}"`));
       }

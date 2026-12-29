@@ -27,7 +27,7 @@ def _price_lookup(positions: list[Position]) -> Callable[[str, int | None], Posi
     by_symbol = {position.symbol.upper(): position for position in positions}
 
     def find(symbol: str, con_id: int | None) -> Position | None:
-        return by_id.get(con_id) or by_symbol.get(symbol.upper())
+        return (by_id.get(con_id) if con_id is not None else None) or by_symbol.get(symbol.upper())
 
     return find
 
