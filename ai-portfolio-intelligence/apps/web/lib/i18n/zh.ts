@@ -12,7 +12,7 @@ export const zh: Record<string, string> = {
   "Show all {n}": "显示全部 {n} 条", "Show less": "收起", "{n} rows": "{n} 行", "Show as chart": "显示图表", "Show as table": "显示表格", Chart: "图表",
 
   // Units of time and common labels
-  Period: "区间", Day: "日", Month: "月", Year: "年", Days: "天数", Date: "日期", Amount: "金额", Total: "合计", Type: "类型", Price: "价格", Value: "市值",
+  Actions: "操作", Period: "区间", Day: "日", Month: "月", Year: "年", Days: "天数", Date: "日期", Amount: "金额", Total: "合计", Type: "类型", Price: "价格", Value: "市值",
   Weight: "权重", Quantity: "数量", Gain: "盈亏", Loss: "亏损", Return: "收益率", Cash: "现金", Currency: "货币", Sector: "行业", Sectors: "行业",
   Holding: "持仓", "6 months": "近 6 个月", "Price in the last six months": "近六个月价格", "per year": "年化",
 

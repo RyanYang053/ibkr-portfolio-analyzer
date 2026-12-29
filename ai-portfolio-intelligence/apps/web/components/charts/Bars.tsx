@@ -29,7 +29,7 @@ export function ColumnChart({ data, format, tick = format, label, height = 240, 
   const every = Math.max(1, Math.ceil(56 / band));
   return (
     <div ref={ref} className="relative">
-      <svg width={width} height={height} role="img" aria-label={label} className="block" onPointerLeave={() => setActive(null)}>
+      <svg width={width} height={height} role="group" aria-label={label} className="block" onPointerLeave={() => setActive(null)}>
         {ticks.map((value) => (
           <g key={value}>
             <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(value)} y2={y(value)} stroke={value === 0 ? "rgb(var(--axis))" : "rgb(var(--line))"} />
@@ -41,7 +41,7 @@ export function ColumnChart({ data, format, tick = format, label, height = 240, 
         {data.map((item, index) => {
           const x = MARGIN.left + band * index;
           return (
-            <g key={index} onPointerMove={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} tabIndex={0} aria-label={`${item.title ?? item.label}: ${format(item.value)}`} className="outline-none">
+            <g key={index} onPointerMove={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} tabIndex={0} role="img" aria-label={`${item.title ?? item.label}: ${format(item.value)}`} className="outline-none">
               <rect x={x} y={MARGIN.top} width={band} height={height - MARGIN.top - MARGIN.bottom} fill="transparent" />
               {item.value ? <path d={column(x + (band - bar) / 2, bar, y(0), y(item.value))} fill={item.color ?? "rgb(var(--accent))"} opacity={active === null || active === index ? 1 : 0.45} /> : null}
               {index % every === 0 ? (

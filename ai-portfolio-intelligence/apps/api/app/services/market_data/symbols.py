@@ -43,6 +43,11 @@ def market_symbol(symbol: str, currency: str | None = None, exchange: str | None
     return base.replace(" ", "-").replace(".", "-") + suffix
 
 
+def quote_unit(currency: str | None) -> float:
+    """London, Johannesburg and Tel Aviv quote in hundredths of the currency IBKR uses."""
+    return 0.01 if currency in {"GBp", "GBX", "ZAc", "ILA"} else 1.0
+
+
 def position_market_symbol(position: Position) -> str:
     return market_symbol(position.symbol, position.currency, position.exchange)
 

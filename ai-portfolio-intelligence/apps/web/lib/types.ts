@@ -337,7 +337,7 @@ export type ChatAnswer = { response: string; provider: string | null; amounts_sh
 export type FlexStatus = {
   token_configured: boolean;
   query_id: string | null;
-  accounts: { account_id: string; coverage_start?: string | null; coverage_end?: string | null; [key: string]: unknown }[];
+  accounts: { account_id: string; alias: string | null; covered_periods: [string, string][] }[];
 };
 export type FlexImport = {
   accounts: {

@@ -66,7 +66,7 @@ export function AssistantPage() {
         <ol className="space-y-3" aria-live="polite">
           {messages.map((message, index) => (
             <li key={index} className={cx("flex", message.role === "user" && "justify-end")}>
-              <div className={cx("max-w-full rounded-2xl px-4 py-2.5 text-[15px]", message.role === "user" ? "max-w-[85%] bg-accent text-[rgb(var(--on-accent))]" : "w-full border border-line bg-card")}>
+              <div className={cx("max-w-full rounded-2xl px-4 py-2.5 text-[15px]", message.role === "user" ? "max-w-[85%] bg-button text-[rgb(var(--on-accent))]" : "w-full border border-line bg-card")}>
                 {message.error ? <div className={cx(message.content && "mb-3")}><Notice tone="warn">{message.error}</Notice></div> : null}
                 {message.role === "user" ? message.content : <Markdown text={message.content} />}
                 {message.source ? <p className="mt-2 text-xs text-muted">{message.source}</p> : null}

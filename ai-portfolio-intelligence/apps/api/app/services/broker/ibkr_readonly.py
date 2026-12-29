@@ -159,11 +159,11 @@ def get_exchange_rate_at_date(from_curr: str, to_curr: str, as_of: date) -> floa
 
 
 def _get_yahoo_market_price(symbol: str, exchange: str = "", currency: str = "USD") -> float:
-    yahoo_symbol = symbol.upper()
-    if currency.upper() == "CAD":
-        if not (yahoo_symbol.endswith(".TO") or yahoo_symbol.endswith(".V")):
-            yahoo_symbol = f"{yahoo_symbol}.TO"
     import httpx
+
+    from app.services.market_data.symbols import market_symbol, quote_unit
+
+    yahoo_symbol = market_symbol(symbol, currency, exchange)
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -178,7 +178,7 @@ def _get_yahoo_market_price(symbol: str, exchange: str = "", currency: str = "US
                     meta = result[0].get("meta", {})
                     price = meta.get("regularMarketPrice")
                     if price is not None:
-                        return float(price)
+                        return float(price) * quote_unit(meta.get("currency"))
     except Exception:
         pass
     return 0.0

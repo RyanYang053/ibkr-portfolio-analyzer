@@ -58,6 +58,7 @@ def _fetch_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
 
 def _download_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
     from app.services.market_data.http_client import request_with_retry
+    from app.services.market_data.symbols import quote_unit
 
     begin = int(datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc).timestamp())
     finish = int(datetime.now(timezone.utc).timestamp()) + 86_400
@@ -67,20 +68,23 @@ def _download_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
     )
     result = request_with_retry(url, timeout=5.0).json()["chart"]["result"][0]
     # Bars are stamped at the exchange's opening time; its offset gives the local date.
-    offset = int(result.get("meta", {}).get("gmtoffset") or 0)
+    meta = result.get("meta", {})
+    offset = int(meta.get("gmtoffset") or 0)
+    unit = quote_unit(meta.get("currency"))
     stamps = result["timestamp"]
     bars = result["indicators"]["quote"][0]
     adjusted = (result["indicators"].get("adjclose") or [{}])[0].get("adjclose") or [None] * len(stamps)
 
     def column(name: str) -> list[float | None]:
         values = bars.get(name) or [None] * len(stamps)
-        return [float(value) if value is not None else None for value in values]
+        scale = 1.0 if name == "volume" else unit
+        return [float(value) * scale if value is not None else None for value in values]
 
     rows = [
         {
             "date": datetime.fromtimestamp(stamp + offset, tz=timezone.utc).date().isoformat(),
             "close": close,
-            "adjclose": float(adjusted_close) if adjusted_close is not None else None,
+            "adjclose": float(adjusted_close) * unit if adjusted_close is not None else None,
             "volume": volume,
             "high": high,
             "low": low,
@@ -115,6 +119,9 @@ class MarketDataProvider:
             return price
 
         import httpx
+
+        from app.services.market_data.symbols import quote_unit
+
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.upper()}"
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -123,9 +130,9 @@ class MarketDataProvider:
             with httpx.Client() as client:
                 response = client.get(url, headers=headers, timeout=3.0)
                 if response.status_code == 200:
-                    price = response.json()["chart"]["result"][0]["meta"].get("regularMarketPrice")
-                    if price is not None:
-                        return float(price)
+                    meta = response.json()["chart"]["result"][0]["meta"]
+                    if meta.get("regularMarketPrice") is not None:
+                        return float(meta["regularMarketPrice"]) * quote_unit(meta.get("currency"))
         except Exception as exc:
             raise RuntimeError(f"Live market price unavailable for {symbol.upper()}") from exc
 

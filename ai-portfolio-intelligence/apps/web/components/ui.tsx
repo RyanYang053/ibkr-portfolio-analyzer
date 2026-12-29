@@ -145,7 +145,7 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "plain" | "ghost" | "danger"; busy?: boolean }) {
   const variants = {
-    primary: "border-transparent bg-accent text-[rgb(var(--on-accent))] hover:opacity-90",
+    primary: "border-transparent bg-button text-[rgb(var(--on-accent))] hover:opacity-90",
     plain: "border-line bg-card hover:bg-sunken",
     ghost: "border-transparent text-muted hover:bg-sunken hover:text-ink",
     danger: "border-line bg-card text-down hover:bg-down/10",

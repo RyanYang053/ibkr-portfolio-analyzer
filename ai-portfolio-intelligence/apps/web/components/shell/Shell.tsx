@@ -111,6 +111,7 @@ function Sidebar({ pathname, open, onClose }: { pathname: string; open: boolean;
     <>
       {open ? <button type="button" aria-label={t("Close menu")} className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onClose} /> : null}
       <aside
+        aria-label="Portfolio Analyzer"
         className={cx("no-print fixed inset-y-0 left-0 z-40 w-56 flex-col overflow-y-auto border-r border-line bg-card px-3 py-4 lg:flex", open ? "flex" : "hidden")}
       >
         <div className="mb-4 flex items-center justify-between px-2">
@@ -154,7 +155,7 @@ function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
   const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
   const icon = "rounded-lg p-2 text-muted hover:bg-sunken hover:text-ink";
   return (
-    <div className="no-print sticky top-0 z-20 border-b border-line bg-page/85 backdrop-blur">
+    <header className="no-print sticky top-0 z-20 border-b border-line bg-page/85 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-1.5 px-3 sm:px-6">
         <button type="button" className={cx(icon, "lg:hidden")} aria-label={t("Open menu")} onClick={onMenu}>
           <Menu size={18} aria-hidden />
@@ -211,7 +212,7 @@ function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
           </button>
         </div>
       </div>
-    </div>
+    </header>
   );
 }
 

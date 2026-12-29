@@ -84,7 +84,7 @@ export function DataTable<Row>({
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="num w-full text-sm">
           <thead>
             <tr className="border-b border-line text-muted">
@@ -96,7 +96,7 @@ export function DataTable<Row>({
                   className={cx("px-3 py-2 font-medium first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", column.align === "right" ? "text-right" : "text-left", column.from && FROM[column.from])}
                 >
                   {column.fixed ? (
-                    column.label
+                    column.label || <span className="sr-only">{t("Actions")}</span>
                   ) : (
                     <button
                       type="button"

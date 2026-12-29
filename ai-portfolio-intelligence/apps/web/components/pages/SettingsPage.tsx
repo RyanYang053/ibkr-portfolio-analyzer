@@ -122,9 +122,13 @@ function Imported() {
       <ul className="space-y-1 text-sm">
         {status.data.accounts.map((account) => (
           <li key={account.account_id} className="flex justify-between gap-3">
-            <span className="font-medium">{String(account.alias ?? account.account_id)}</span>
-            <span className="text-muted">
-              {fmt.day(account.coverage_start as string | null)} – {fmt.day(account.coverage_end as string | null)}
+            <span className="font-medium">{account.alias ?? account.account_id}</span>
+            <span className="text-right text-muted">
+              {account.covered_periods.map(([from, to]) => (
+                <span key={from} className="block">
+                  {fmt.day(from)} – {fmt.day(to)}
+                </span>
+              ))}
             </span>
           </li>
         ))}

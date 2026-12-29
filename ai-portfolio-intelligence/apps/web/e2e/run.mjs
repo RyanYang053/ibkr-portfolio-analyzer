@@ -207,6 +207,7 @@ async function ownData(browser, folder) {
     step = "backup and deletion";
     await page.goto(new URL("/settings/", app.url).href);
     await settled(page);
+    await page.getByText(/^\w{3} \d+, 20\d\d – \w{3} \d+, 20\d\d$/).first().waitFor();
     await page.getByLabel("Passphrase").fill("correct horse battery");
     await page.getByRole("button", { name: "Create backup" }).click();
     await page.getByText(/\.zip\.paeb1/).waitFor();

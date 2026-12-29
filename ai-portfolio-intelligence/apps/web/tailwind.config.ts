@@ -14,6 +14,7 @@ const config: Config = {
         muted: token("muted"),
         line: token("line"),
         accent: token("accent"),
+        button: token("button"),
         link: token("link"),
         up: token("up"),
         down: token("down"),

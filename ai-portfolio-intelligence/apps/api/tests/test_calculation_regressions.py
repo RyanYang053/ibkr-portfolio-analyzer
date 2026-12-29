@@ -256,6 +256,15 @@ def test_asia_pacific_bars_keep_their_local_date(live_prices):
     assert rows[0]["date"] == "2026-01-05"
 
 
+def test_prices_in_pence_become_pounds(live_prices):
+    provider, _calls, answer = live_prices
+    answer["json"] = _yahoo([1_767_364_200], [125.0], [120.0], offset=0)
+    answer["json"]["chart"]["result"][0]["meta"]["currency"] = "GBp"
+    window = date(2026, 1, 1), date(2026, 1, 31)
+    assert provider.get_historical_prices("VOD.L", *window)[0]["close"] == pytest.approx(1.25)
+    assert provider.get_historical_prices("VOD.L", *window, total_return=True)[0]["close"] == pytest.approx(1.20)
+
+
 def test_failures_are_not_retried_on_every_lookup(live_prices):
     provider, calls, answer = live_prices
     answer["error"] = True
