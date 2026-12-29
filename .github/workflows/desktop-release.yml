@@ -191,6 +191,7 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
+            libfuse2 \
             xvfb
 
       - name: Install API dependencies
@@ -298,7 +299,10 @@ jobs:
               unset "$key"
             fi
           done
-          npm run build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          # linuxdeploy is itself an AppImage, which runners cannot mount; and stripping would cut
+          # the Python archive off the end of the bundled engine.
+          export APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true
+          npm run build -- --verbose --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
       - name: Create macOS DMG (headless, hdiutil)
         if: runner.os == 'macOS'
