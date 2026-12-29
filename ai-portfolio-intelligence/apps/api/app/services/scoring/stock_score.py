@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import re
-import sys
 from datetime import date, timedelta
 from statistics import fmean
 from typing import Optional
 
 from app.schemas.domain import Position, StockScore, utc_now
+from app.services.market_data.provider import synthetic_data_enabled
+from app.services.market_data.symbols import position_market_symbol
 
 SCORE_MODEL_VERSION = "2026.07.1"
 
@@ -316,10 +317,9 @@ def score_stock(
     *,
     record_observations: bool = False,
 ) -> StockScore:
-    from app.core.config import settings
-
     if allow_mock is None:
-        allow_mock = settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
+        allow_mock = synthetic_data_enabled()
+    market_ticker = position_market_symbol(position)
 
     fundamentals = None
     technicals = None
@@ -331,25 +331,25 @@ def score_stock(
         from app.services.fundamentals.snapshot_store import get_point_in_time_fundamentals
 
         if allow_mock:
-            fundamentals = get_fundamental_provider(allow_mock=True).get_fundamentals(position.symbol)
+            fundamentals = get_fundamental_provider(allow_mock=True).get_fundamentals(market_ticker)
         else:
             fundamentals = get_point_in_time_fundamentals(
-                position.symbol,
+                market_ticker,
                 utc_now().date(),
                 allow_synthetic_demo=False,
             )
             if fundamentals is None:
-                fundamentals = get_fundamental_provider(allow_mock=False).get_fundamentals(position.symbol)
+                fundamentals = get_fundamental_provider(allow_mock=False).get_fundamentals(market_ticker)
     except Exception:
         fundamentals = None
 
     try:
-        from app.services.market_data.mock_provider import MockMarketDataProvider
+        from app.services.market_data.provider import MarketDataProvider
         from app.services.technicals.indicators import calculate_technical_indicators
 
         today = utc_now().date()
-        history = MockMarketDataProvider(allow_mock=allow_mock).get_historical_prices(
-            position.symbol,
+        history = MarketDataProvider(allow_mock=allow_mock).get_historical_prices(
+            market_ticker,
             today - timedelta(days=400),
             today,
         )
@@ -362,7 +362,7 @@ def score_stock(
     try:
         from app.services.market_data.news_service import fetch_scoring_news
 
-        news_list = fetch_scoring_news(position.symbol, allow_mock=allow_mock)
+        news_list = fetch_scoring_news(market_ticker, allow_mock=allow_mock)
     except Exception:
         news_list = []
 

@@ -1,13 +1,13 @@
-import json
-import os
+from typing import Any
 
+from pydantic import ValidationError
+
+from app.db.state_store import get_state_store
 from app.schemas.domain import InvestorProfile, Position, Recommendation
-from app.services.tenant_scope import auth_scoped_defaults_enabled
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-PROFILE_FILE = os.path.join(DATA_DIR, "investor_profile.json")
+NAMESPACE = "investor_profile"
 
-DEFAULT_PROFILE = {
+DEFAULT_PROFILE: dict[str, Any] = {
     "objective": "Growth",
     "time_horizon_years": 10,
     "risk_tolerance": "High",
@@ -20,40 +20,41 @@ DEFAULT_PROFILE = {
 }
 
 
+def _default_residency(account_id: str) -> str:
+    """Tax lots need a jurisdiction before the user has chosen one; the account currency is the best clue."""
+    from app.core.config import settings
+
+    currency = None
+    if settings.broker_mode == "mock_ibkr_readonly":
+        from app.services.demo.accounts import ACCOUNTS
+
+        currency = ACCOUNTS[account_id].currency if account_id in ACCOUNTS else None
+    elif settings.broker_mode == "flex_readonly":
+        from app.services.broker.flex_store import read_account_record
+
+        currency = (read_account_record(account_id) or {}).get("base_currency")
+    else:
+        from app.services.broker.ibkr_readonly import IBKRReadOnlyAdapter
+
+        accounts = IBKRReadOnlyAdapter().list_cached_accounts()
+        currency = next((item.base_currency for item in accounts if item.id == account_id), None)
+    return {"USD": "US", "CAD": "Canada"}.get(currency or "", DEFAULT_PROFILE["tax_residency"])
+
+
 def get_investor_profile(account_id: str, *, user_id: str) -> InvestorProfile:
     """Load the investor profile for a tenant/account scope."""
-    from app.db.legacy_bridge import read_json_with_legacy, write_json_state
-
-    record_key = f"{user_id}:{account_id}"
-    profile_path = os.path.join(DATA_DIR, f"investor_profile_{record_key.replace(':', '_')}.json")
-    data = read_json_with_legacy(
-        "investor_profile",
-        record_key,
-        profile_path if os.path.exists(profile_path) else None,
-        default=None,
-    )
-    if data is None:
-        if auth_scoped_defaults_enabled():
-            return InvestorProfile(**DEFAULT_PROFILE)
-        write_json_state("investor_profile", record_key, DEFAULT_PROFILE)
-        return InvestorProfile(**DEFAULT_PROFILE)
-
+    data = get_state_store().read_json(NAMESPACE, f"{user_id}:{account_id}", default=None)
+    # The default is not saved: until the user confirms it, it must keep following the account.
+    default = {**DEFAULT_PROFILE, "tax_residency": _default_residency(account_id)}
     try:
-        return InvestorProfile(**data)
-    except Exception:
-        return InvestorProfile(**DEFAULT_PROFILE)
+        return InvestorProfile.model_validate(data or default)
+    except ValidationError:
+        return InvestorProfile.model_validate(default)
 
 
 def save_investor_profile(profile: InvestorProfile, account_id: str, *, user_id: str) -> None:
     """Save the investor profile for a tenant/account scope."""
-    from app.db.legacy_bridge import write_json_state
-
-    record_key = f"{user_id}:{account_id}"
-    write_json_state("investor_profile", record_key, profile.model_dump())
-    os.makedirs(DATA_DIR, exist_ok=True)
-    profile_path = os.path.join(DATA_DIR, f"investor_profile_{record_key.replace(':', '_')}.json")
-    with open(profile_path, "w", encoding="utf-8") as f:
-        json.dump(profile.model_dump(), f, indent=2)
+    get_state_store().write_json(NAMESPACE, f"{user_id}:{account_id}", profile.model_dump())
 
 
 def check_position_suitability(profile: InvestorProfile, position: Position) -> list[str]:

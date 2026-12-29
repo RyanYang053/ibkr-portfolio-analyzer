@@ -6,6 +6,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.schemas.domain import Position
+from app.services.market_data.provider import synthetic_data_enabled
+from app.services.market_data.symbols import position_market_symbol
 
 
 def _policy_max_single() -> float:
@@ -63,15 +65,13 @@ def tax_flags_for_holding(*, account_id: str, symbol: str, con_id: int | None) -
 
 def _price_history(symbol: str, days: int = 60) -> list[dict[str, Any]]:
     try:
-        import sys
 
-        from app.core.config import settings
-        from app.services.market_data.mock_provider import MockMarketDataProvider
+        from app.services.market_data.provider import MarketDataProvider
 
-        allow_mock = settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
+        allow_mock = synthetic_data_enabled()
         end = date.today()
         start = end - timedelta(days=days)
-        return MockMarketDataProvider(allow_mock=allow_mock).get_historical_prices(symbol, start, end)
+        return MarketDataProvider(allow_mock=allow_mock).get_historical_prices(symbol, start, end)
     except Exception:
         return []
 
@@ -85,7 +85,7 @@ def liquidity_flags_for_holding(position: Position) -> dict[str, Any]:
         except (TypeError, ValueError):
             pass
 
-    history = _price_history(position.symbol)
+    history = _price_history(position_market_symbol(position))
     dollar_volumes: list[float] = []
     for row in history:
         close = row.get("close")

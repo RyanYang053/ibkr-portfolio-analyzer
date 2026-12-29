@@ -6,17 +6,14 @@ from __future__ import annotations
 import json
 import os
 import platform
-import signal
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from secrets import token_urlsafe
-
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARIES = ROOT / "apps" / "desktop" / "src-tauri" / "binaries"

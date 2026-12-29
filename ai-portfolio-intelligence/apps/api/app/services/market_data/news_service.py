@@ -51,8 +51,8 @@ def normalize_news_items(raw_items: list[dict[str, Any]]) -> list[dict[str, Any]
 
 
 def fetch_scoring_news(symbol: str, *, allow_mock: bool) -> list[dict[str, Any]]:
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     raw = provider.get_recent_news(symbol)
     return normalize_news_items(raw)

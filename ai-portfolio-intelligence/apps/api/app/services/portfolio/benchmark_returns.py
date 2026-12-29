@@ -22,9 +22,9 @@ def _fetch_total_return_series(
     end_date: date,
     allow_mock: bool,
 ) -> tuple[dict[str, float], str]:
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     history = provider.get_historical_prices(
         symbol,
         start_date - timedelta(days=MAX_ASOF_STALENESS_DAYS),

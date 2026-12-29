@@ -97,6 +97,11 @@ def _instrument_key(position: Position) -> InstrumentKey:
     )
 
 
+def _sort_key(key: InstrumentKey | str) -> tuple[str, ...]:
+    # Contract ids can be missing, so compare as text. Plain symbols are also accepted.
+    return (key,) if isinstance(key, str) else tuple(str(part) for part in key[1:]) + (str(key[0] or ""),)
+
+
 def _instrument_label(key: InstrumentKey) -> str:
     return key[1]
 
@@ -110,7 +115,7 @@ def _aligned_daily_returns(
     *,
     minimum_observations: int,
 ) -> tuple[list[InstrumentKey], dict[InstrumentKey, list[float]]]:
-    instruments = sorted(closes_by_instrument)
+    instruments = sorted(closes_by_instrument, key=_sort_key)
     if not instruments:
         return [], {}
 
@@ -135,7 +140,7 @@ def _aligned_daily_returns(
 
 
 def _covariance_matrix(returns_by_instrument: dict[InstrumentKey, list[float]]) -> tuple[list[InstrumentKey], list[list[float]]]:
-    instruments = sorted(returns_by_instrument)
+    instruments = sorted(returns_by_instrument, key=_sort_key)
     length = min(len(returns_by_instrument[instrument]) for instrument in instruments)
     minimum = _minimum_observations(len(instruments))
     if length < minimum:
@@ -259,12 +264,13 @@ def generate_portfolio_optimization(
 
     from app.core.config import settings
     from app.services.broker.ibkr_readonly import get_exchange_rate
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
+    from app.services.market_data.symbols import position_market_symbol
 
     if objective not in {"min_variance", "risk_parity", "hrp", "black_litterman", "cvar"}:
         raise ValueError("Supported objectives: min_variance, risk_parity, hrp, black_litterman, cvar")
 
-    allow_mock = summary.account_id.startswith("MOCK")
+    allow_mock = summary.account_id.startswith("MOCK") or settings.broker_mode == "mock_ibkr_readonly"
     experimental_objectives = {"risk_parity", "hrp", "black_litterman", "cvar"}
     if objective in experimental_objectives and not allow_mock:
         raise ValueError(
@@ -279,7 +285,7 @@ def generate_portfolio_optimization(
     if len(optimizable_positions) < 2:
         raise ValueError("At least two optimizable long equity positions are required for optimization")
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     end_date = date.today()
     start_date = end_date - timedelta(days=500)
     closes_by_instrument: dict[InstrumentKey, dict[str, float]] = {}
@@ -290,7 +296,7 @@ def generate_portfolio_optimization(
 
     for position in optimizable_positions:
         instrument = _instrument_key(position)
-        history = provider.get_historical_prices(position.symbol, start_date, end_date, total_return=True)
+        history = provider.get_historical_prices(position_market_symbol(position), start_date, end_date, total_return=True)
         history_by_instrument[instrument] = history
         closes = {
             str(item["date"])[:10]: float(item["close"])

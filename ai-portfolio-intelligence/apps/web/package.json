@@ -1,36 +1,29 @@
 {
-  "name": "@portfolio-intelligence/web",
-  "version": "0.1.0",
+  "name": "@portfolio-analyzer/web",
+  "version": "1.0.0",
   "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "generate:api-types": "openapi-typescript ../api/openapi.json -o lib/generated/openapi.d.ts"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.11.1",
-    "@tauri-apps/plugin-log": "^2.9.0",
-    "@tauri-apps/plugin-updater": "^2.10.1",
-    "lightweight-charts": "^5.2.0",
-    "lucide-react": "0.468.0",
-    "next": "15.5.29",
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
-    "recharts": "2.15.0"
+    "lucide-react": "1.96.0",
+    "next": "15.5.31",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.2.0",
     "@types/node": "22.10.5",
-    "@types/react": "19.0.2",
-    "@types/react-dom": "19.0.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "autoprefixer": "10.4.20",
     "eslint": "9.39.4",
-    "eslint-config-next": "15.5.29",
-    "openapi-typescript": "^7.6.1",
+    "eslint-config-next": "15.5.31",
     "postcss": "8.5.35",
     "tailwindcss": "3.4.17",
     "typescript": "5.7.2"

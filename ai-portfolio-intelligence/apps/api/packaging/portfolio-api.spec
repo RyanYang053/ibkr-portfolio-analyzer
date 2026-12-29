@@ -10,7 +10,8 @@ a = Analysis(
     [str(root / "scripts" / "desktop_entrypoint.py")],
     pathex=[str(root)],
     binaries=[],
-    datas=[],
+    # Sector and industry classification is read from these files at run time.
+    datas=[(str(root / "app" / "data" / "reference"), "app/data/reference")],
     hiddenimports=[
         "uvicorn.logging",
         "uvicorn.loops",
@@ -25,11 +26,6 @@ a = Analysis(
         "app.main",
         "keyring",
         "keyring.backends",
-        "bcrypt",
-        "passlib.handlers.bcrypt",
-        "passlib.handlers.pbkdf2",
-        "passlib.utils.compat",
-        "passlib.utils",
     ],
     hookspath=[],
     hooksconfig={},

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Callable, Optional
 
@@ -10,22 +10,30 @@ from app.services.portfolio.corporate_actions import parse_corporate_action
 from app.services.tax.models import RealizedTaxLot, TaxAttributionReport, TaxLotMethod, TaxLotSnapshot
 
 SUPERFICIAL_LOSS_WINDOW_DAYS = 30
+# Income and cash movements never change a holding's cost base.
+CASH_ONLY_ACTIONS = frozenset(
+    {
+        "deposit",
+        "withdrawal",
+        "contribution",
+        "fx",
+        "fee",
+        "fee_reversal",
+        "interest",
+        "interest_reversal",
+        "dividend",
+        "dividend_reversal",
+        "withholding_tax",
+        "withholding_tax_reversal",
+        "cash_in_lieu",
+    }
+)
 
 
 @dataclass
 class _AcbPool:
     quantity: float = 0.0
     total_cost_cad: float = 0.0
-
-
-@dataclass
-class _SuperficialLossEvent:
-    trade_date: date
-    symbol: str
-    con_id: int | None
-    loss_amount: float
-    quantity_sold: float
-    realized_index: int
 
 
 def superficial_loss_blocked_symbols(report: TaxAttributionReport) -> tuple[str, ...]:
@@ -73,81 +81,64 @@ def _is_reinvested_distribution(txn: Transaction) -> bool:
     return any(token in description for token in ("reinvest", "drip", "reinvested"))
 
 
-def _resolve_superficial_losses(
-    *,
-    events: list[_SuperficialLossEvent],
-    transactions: list[Transaction],
-    affiliated_transactions: list[Transaction],
-    realized: list[RealizedTaxLot],
-    pools: dict[tuple[str, int | None], _AcbPool],
-) -> tuple[set[str], int]:
-    blocked_symbols: set[str] = set()
-    adjustments = 0
-    window_txns = list(transactions) + list(affiliated_transactions)
-
-    for event in events:
-        window_start = event.trade_date - timedelta(days=SUPERFICIAL_LOSS_WINDOW_DAYS)
-        window_end = event.trade_date + timedelta(days=SUPERFICIAL_LOSS_WINDOW_DAYS)
-
-        acquisitions = [
-            txn
-            for txn in window_txns
-            if (
-                txn.symbol.upper() == event.symbol
-                and txn.action == "buy"
-                and window_start <= txn.trade_date <= window_end
-            )
-        ]
-
-        acquired_quantity = sum(abs(txn.quantity) for txn in acquisitions)
-
-        affiliated_net_still_owned = 0.0
-        for txn in affiliated_transactions:
-            if txn.symbol.upper() != event.symbol:
-                continue
-            if not (window_start <= txn.trade_date <= window_end):
-                continue
-            if txn.action == "buy":
-                affiliated_net_still_owned += abs(txn.quantity)
-            elif txn.action == "sell":
-                affiliated_net_still_owned -= abs(txn.quantity)
-        affiliated_net_still_owned = max(affiliated_net_still_owned, 0.0)
-
-        pool = pools[(event.symbol, event.con_id)]
-        substituted_quantity_still_owned = min(
-            acquired_quantity,
-            max(pool.quantity, 0.0) + affiliated_net_still_owned,
-            event.quantity_sold,
-        )
-
-        if substituted_quantity_still_owned <= 0:
+def _balance_on(transactions: list[Transaction], symbol: str, day: date) -> float:
+    """Shares held at the end of ``day``, including the effect of splits."""
+    held = 0.0
+    for txn in transactions:
+        if txn.symbol.upper() != symbol or txn.trade_date > day:
             continue
+        if txn.action == "buy":
+            held += abs(txn.quantity)
+        elif txn.action == "sell":
+            held -= abs(txn.quantity)
+        elif txn.action == "corporate_action":
+            action = parse_corporate_action(txn)
+            if action and action.action_type == "split":
+                held *= action.ratio
+    return max(held, 0.0)
 
-        denied_fraction = substituted_quantity_still_owned / event.quantity_sold
-        denied_loss = event.loss_amount * denied_fraction
 
-        # Add denied loss back only to the seller's remaining ACB when they still own shares.
-        primary_addback = min(denied_loss, denied_loss * (max(pool.quantity, 0.0) / substituted_quantity_still_owned))
-        if pool.quantity > 0:
-            pool.total_cost_cad += primary_addback
-        blocked_symbols.add(event.symbol)
-        adjustments += 1
+@dataclass(frozen=True)
+class _SuperficialLoss:
+    denied_fraction: float
+    own_share: float  # part of the denied loss that returns to this account's own ACB
 
-        lot = realized[event.realized_index]
-        realized[event.realized_index] = replace(
-            lot,
-            tax_realized_gain_loss=round(
-                (lot.tax_realized_gain_loss or 0.0) + denied_loss,
-                2,
-            ),
-            cost_basis=round(
-                (lot.cost_basis or 0.0) + denied_loss,
-                2,
-            ),
-            methodology_status="provisional_superficial_loss_adjusted",
-        )
 
-    return blocked_symbols, adjustments
+def _superficial_loss(
+    symbol: str,
+    sold_on: date,
+    quantity_sold: float,
+    own: list[Transaction],
+    affiliated: list[Transaction],
+) -> _SuperficialLoss | None:
+    """Apply CRA's rule: denied fraction = min(sold, acquired, still held) / sold.
+
+    "Acquired" counts purchases from 30 days before to 30 days after the sale, and "still
+    held" is the balance at the end of that window, both including affiliated accounts.
+    """
+    start = sold_on - timedelta(days=SUPERFICIAL_LOSS_WINDOW_DAYS)
+    end = sold_on + timedelta(days=SUPERFICIAL_LOSS_WINDOW_DAYS)
+
+    def inside(rows: list[Transaction]) -> list[Transaction]:
+        return [txn for txn in rows if txn.symbol.upper() == symbol and start <= txn.trade_date <= end]
+
+    acquired = sum(abs(txn.quantity) for txn in inside(own + affiliated) if txn.action == "buy")
+    own_balance = _balance_on(own, symbol, end)
+    affiliated_balance = max(
+        sum(
+            abs(txn.quantity) if txn.action == "buy" else -abs(txn.quantity)
+            for txn in inside(affiliated)
+            if txn.action in {"buy", "sell"}
+        ),
+        0.0,
+    )
+    denied_quantity = min(quantity_sold, acquired, own_balance + affiliated_balance)
+    if denied_quantity <= 1e-9:
+        return None
+    return _SuperficialLoss(
+        denied_fraction=denied_quantity / quantity_sold,
+        own_share=min(1.0, own_balance / denied_quantity),
+    )
 
 
 def build_canadian_acb_report(
@@ -162,13 +153,17 @@ def build_canadian_acb_report(
 ) -> TaxAttributionReport:
     pools: dict[tuple[str, int | None], _AcbPool] = defaultdict(_AcbPool)
     realized: list[RealizedTaxLot] = []
-    pending_losses: list[_SuperficialLossEvent] = []
+    # Denied losses waiting for the repurchase that will carry them (nothing was held then).
+    carried: dict[tuple[str, int | None], float] = defaultdict(float)
+    blocked_symbols: set[str] = set()
     fx_status: str | None = None
     superficial_adjustments = 0
     roc_adjustments = 0
     reinvest_adjustments = 0
     unsupported_events = 0
-    affiliated_txns = list(affiliated_transactions or [])
+    affiliated_txns = sorted(affiliated_transactions or [], key=lambda item: item.trade_date)
+    # A sale just before period_end can be affected by purchases just after it.
+    everything = sorted(transactions, key=lambda item: item.trade_date)
 
     # Superficial-loss completeness requires affiliated household data. Missing or
     # incomplete affiliated coverage is fail-closed provisional — not filing-ready.
@@ -236,7 +231,7 @@ def build_canadian_acb_report(
             continue
 
         if txn.action == "buy":
-            notional = txn.price + (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
+            notional = txn.price * txn.multiplier + (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
             converted, status = _convert_to_cad(
                 notional * abs(txn.quantity),
                 txn.currency,
@@ -251,20 +246,22 @@ def build_canadian_acb_report(
                 fx_status = status
             pool = pools[key]
             pool.quantity += abs(txn.quantity)
-            pool.total_cost_cad += converted
+            pool.total_cost_cad += converted + carried.pop(key, 0.0)
             continue
 
         if txn.action != "sell":
-            if txn.action in {"deposit", "withdrawal", "fx", "fee", "interest", "withholding_tax"}:
+            if txn.action in CASH_ONLY_ACTIONS:
                 continue
             unsupported_events += 1
             continue
 
-        if period_start and txn.trade_date < period_start:
-            continue
+        # Sales before the period still use up shares and cost; they are just not reported.
+        reported = period_start is None or txn.trade_date >= period_start
 
         pool = pools[key]
         if pool.quantity <= 1e-9:
+            if not reported:
+                continue
             realized.append(
                 RealizedTaxLot(
                     symbol=txn.symbol.upper(),
@@ -284,7 +281,7 @@ def build_canadian_acb_report(
 
         acb_per_share = pool.total_cost_cad / pool.quantity
         matched = min(abs(txn.quantity), pool.quantity)
-        proceeds_per_share = txn.price - (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
+        proceeds_per_share = txn.price * txn.multiplier - (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
         proceeds, status = _convert_to_cad(
             proceeds_per_share,
             txn.currency,
@@ -301,7 +298,23 @@ def build_canadian_acb_report(
         gain = matched * proceeds - cost
         pool.quantity -= matched
         pool.total_cost_cad -= cost
-        realized_index = len(realized)
+
+        denied = 0.0
+        if gain < 0:
+            superficial = _superficial_loss(txn.symbol.upper(), txn.trade_date, matched, everything, affiliated_txns)
+            if superficial is not None:
+                denied = -gain * superficial.denied_fraction
+                gain += denied
+                returned = denied * superficial.own_share
+                if pool.quantity > 1e-9:
+                    pool.total_cost_cad += returned
+                else:
+                    carried[key] += returned
+                if reported:
+                    superficial_adjustments += 1
+                    blocked_symbols.add(txn.symbol.upper())
+        if not reported:
+            continue
         realized.append(
             RealizedTaxLot(
                 symbol=txn.symbol.upper(),
@@ -310,32 +323,13 @@ def build_canadian_acb_report(
                 long_term_gain_loss=None,
                 quantity_sold=round(matched, 6),
                 proceeds=round(matched * proceeds, 2),
-                cost_basis=round(cost, 2),
+                cost_basis=round(cost - denied, 2),
                 holding_period_days=0,
                 method=TaxLotMethod.ACB,
                 jurisdiction="CA",
-                methodology_status=methodology_status,
+                methodology_status="provisional_superficial_loss_adjusted" if denied else methodology_status,
             )
         )
-        if gain < 0:
-            pending_losses.append(
-                _SuperficialLossEvent(
-                    trade_date=txn.trade_date,
-                    symbol=txn.symbol.upper(),
-                    con_id=txn.con_id,
-                    loss_amount=abs(gain),
-                    quantity_sold=matched,
-                    realized_index=realized_index,
-                )
-            )
-
-    blocked_symbols, superficial_adjustments = _resolve_superficial_losses(
-        events=pending_losses,
-        transactions=ordered,
-        affiliated_transactions=affiliated_txns,
-        realized=realized,
-        pools=pools,
-    )
 
     open_lots = [
         TaxLotSnapshot(

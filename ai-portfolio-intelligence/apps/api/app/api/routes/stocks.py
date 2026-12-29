@@ -14,7 +14,7 @@ from app.api.deps import (
 )
 from app.services.broker.base import BrokerAdapter
 from app.services.fundamentals.providers import get_fundamental_provider
-from app.services.market_data.mock_provider import MockMarketDataProvider
+from app.services.market_data.provider import MarketDataProvider
 from app.services.portfolio.account_scope import find_portfolio_position, is_symbol_held
 from app.services.portfolio.snapshot import gate_professional_response, is_portfolio_position
 from app.services.scoring.decision_engine import build_recommendation
@@ -57,7 +57,7 @@ def _research_position(symbol: str, principal: Principal):
     sec_info = classify_security(sym)
     allow_mock = settings.broker_mode == "mock_ibkr_readonly"
     try:
-        price = MockMarketDataProvider(allow_mock=allow_mock).get_latest_price(sym)
+        price = MarketDataProvider(allow_mock=allow_mock).get_latest_price(sym)
     except Exception as exc:
         if not allow_mock:
             raise HTTPException(status_code=404, detail=f"Stock data not found for {sym}") from exc
@@ -191,7 +191,7 @@ def technicals(
     if not is_demo and not _is_held(symbol, adapter, principal, account_id):
         raise data_provider_not_configured_error("Technical")
     allow_mock = is_demo
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     try:
         # 1y Yahoo ranges often return <252 trading days after null filtering.
         # Request 2y so SMA-200 / 52-week metrics have enough closes.
@@ -247,7 +247,7 @@ def chart(
     i_val = interval_map.get(range.upper(), "1d")
     allow_mock = is_demo
     try:
-        bars = MockMarketDataProvider(allow_mock=allow_mock).get_chart_data(symbol, r_val, i_val)
+        bars = MarketDataProvider(allow_mock=allow_mock).get_chart_data(symbol, r_val, i_val)
     except Exception as exc:
         raise HTTPException(status_code=404, detail=f"Chart data not found for {symbol.upper()}: {exc}") from exc
     # Persist the fetched OHLC into the canonical price_bars table (§17).
@@ -343,7 +343,7 @@ def news(
         raise data_provider_not_configured_error("News/catalyst")
     allow_mock = is_demo
     try:
-        return MockMarketDataProvider(allow_mock=allow_mock).get_recent_news(symbol)
+        return MarketDataProvider(allow_mock=allow_mock).get_recent_news(symbol)
     except Exception as exc:
         raise HTTPException(status_code=404, detail=f"News data not found for {symbol.upper()}: {exc}") from exc
 
@@ -417,12 +417,12 @@ def options_strategy(
     position = _resolve_position(symbol, adapter, principal, account_id, con_id)
     is_demo = demo_mode_enabled()
     allow_mock = is_demo
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     technicals_data = None
     try:
-        history = provider.get_historical_prices(symbol.upper(), date.today() - timedelta(days=260), date.today())
-        closes = [item["close"] for item in history]
-        if len(closes) >= 200:
+        history = provider.get_historical_prices(symbol.upper(), date.today() - timedelta(days=400), date.today())
+        closes = [float(item["close"]) for item in history]
+        if len(closes) >= 252:
             indicators = calculate_technical_indicators(symbol.upper(), closes)
             technicals_data = {
                 "trend_classification": indicators.trend_classification,

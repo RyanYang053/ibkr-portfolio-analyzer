@@ -98,9 +98,9 @@ def _resolve_currency(symbol: str, con_id: int | None, positions: list[Position]
 
 
 def _price_on_or_before(symbol: str, as_of: date, allow_mock: bool) -> Optional[float]:
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     history = provider.get_historical_prices(symbol.upper(), as_of - timedelta(days=10), as_of, total_return=True)
     closes = {str(item["date"]): float(item["close"]) for item in history if item.get("close")}
     if not closes:

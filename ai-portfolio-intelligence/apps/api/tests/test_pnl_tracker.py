@@ -2,7 +2,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_broker_adapter
-from app.api.routes import ai as ai_routes
 from app.main import app
 from app.services.broker.mock_ibkr import MockIBKRAdapter
 from app.services.portfolio import pnl_tracker
@@ -11,10 +10,6 @@ from app.services.portfolio import pnl_tracker
 @pytest.fixture(autouse=True)
 def isolate_persisted_test_data(tmp_path, monkeypatch):
     monkeypatch.setattr(pnl_tracker, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(pnl_tracker, "HISTORY_FILE", str(tmp_path / "pnl_history.json"))
-    monkeypatch.setattr(ai_routes, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(ai_routes, "SETTINGS_FILE", str(tmp_path / "schedule_settings.json"))
-    monkeypatch.setattr(ai_routes, "RUNS_FILE", str(tmp_path / "schedule_runs.json"))
 
 
 def test_demo_pnl_history_is_explicitly_marked_mock(monkeypatch):

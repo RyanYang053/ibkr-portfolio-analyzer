@@ -56,9 +56,9 @@ def newey_west_standard_errors(
     sandwich = [[0.0 for _ in range(size)] for _ in range(size)]
     for i in range(size):
         for j in range(size):
-            for left in range(size):
-                for right in range(size):
-                    sandwich[i][j] += inverse[i][left] * meat[left][right] * inverse[right][j]
+            for k in range(size):
+                for m in range(size):
+                    sandwich[i][j] += inverse[i][k] * meat[k][m] * inverse[m][j]
 
     return [math.sqrt(max(sandwich[index][index], 0.0)) for index in range(size)]
 

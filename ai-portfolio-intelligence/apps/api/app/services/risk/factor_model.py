@@ -31,15 +31,32 @@ def _fetch_factor_return_series(
     end_date: date,
     allow_mock: bool,
 ) -> dict[str, dict[str, float]]:
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     result: dict[str, dict[str, float]] = {}
     for symbol in symbols:
-        history = provider.get_historical_prices(symbol, start_date, end_date, total_return=True)
+        try:
+            history = provider.get_historical_prices(symbol, start_date, end_date, total_return=True)
+        except (RuntimeError, KeyError):
+            # Without a proxy's prices the model is withheld by its own coverage check.
+            history = []
         closes = {str(item["date"]): float(item["close"]) for item in history if item.get("close")}
         result[symbol] = _daily_returns_from_closes(closes)
     return result
+
+
+def _r_squared(target: list[float], factors: list[list[float]]) -> float | None:
+    """Share of ``target``'s variance explained by the other factors."""
+    import numpy as np
+
+    y = np.asarray(target, dtype=float)
+    total = float(((y - y.mean()) ** 2).sum())
+    if len(y) <= len(factors) + 1 or total <= 0:
+        return None
+    design = np.column_stack([np.ones(len(y)), *factors])
+    solution, *_ = np.linalg.lstsq(design, y, rcond=None)
+    return 1.0 - float(((y - design @ solution) ** 2).sum()) / total
 
 
 def _matrix_ols(
@@ -59,12 +76,12 @@ def _matrix_ols(
     size = count + 1
     normal = [[0.0 for _ in range(size)] for _ in range(size)]
     xty = [0.0 for _ in range(size)]
-    for row_index, row in enumerate(design):
-        target = y[row_index]
+    for row_index, values in enumerate(design):
+        observed = y[row_index]
         for i in range(size):
-            xty[i] += row[i] * target
+            xty[i] += values[i] * observed
             for j in range(size):
-                normal[i][j] += row[i] * row[j]
+                normal[i][j] += values[i] * values[j]
 
     inverse = [[0.0 for _ in range(size)] for _ in range(size)]
     augmented = [normal[row][:] + [1.0 if index == row else 0.0 for index in range(size)] for row in range(size)]
@@ -77,17 +94,17 @@ def _matrix_ols(
         for row in range(size):
             if row == pivot:
                 continue
-            factor = augmented[row][pivot]
-            if factor == 0:
+            scale = augmented[row][pivot]
+            if scale == 0:
                 continue
             for col in range(2 * size):
-                augmented[row][col] -= factor * augmented[pivot][col]
+                augmented[row][col] -= scale * augmented[pivot][col]
     inverse = [row[size:] for row in augmented]
     coefficients = [sum(inverse[index][col] * xty[col] for col in range(size)) for index in range(size)]
 
     fitted = []
-    for row in design:
-        prediction = sum(coeff * value for coeff, value in zip(coefficients, row, strict=False))
+    for observation in design:
+        prediction = sum(coeff * value for coeff, value in zip(coefficients, observation, strict=False))
         fitted.append(prediction)
 
     y_mean = fmean(y)
@@ -134,7 +151,7 @@ def _matrix_ols(
         ]
         if not others:
             continue
-        _, helper_r2, _, _ = _matrix_ols(target, others, min_observations=5)
+        helper_r2 = _r_squared(target, others)
         if helper_r2 is not None and helper_r2 < 1.0:
             vif_values.append(1.0 / max(1.0 - helper_r2, 1e-6))
     if vif_values:

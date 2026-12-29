@@ -18,9 +18,9 @@ from app.services.ai.structured_outputs import build_structured_stock_context
 from app.services.ai.thesis_tracker import evaluate_thesis
 from app.services.attribution.engine import calculate_performance_attribution
 from app.services.broker.ibkr_readonly import _ensure_sync_event_loop, get_exchange_rate
-from app.services.fundamentals.mock_provider import MockFundamentalProvider
+from app.services.fundamentals.provider import FundamentalProvider
 from app.services.guardrails.engine import append_compliance_disclaimer
-from app.services.market_data.mock_provider import MockMarketDataProvider
+from app.services.market_data.provider import MarketDataProvider
 from app.services.portfolio.pnl_tracker import PortfolioPnLSnapshot
 from app.services.risk.advanced_risk import calculate_advanced_risk_metrics
 from app.services.risk.portfolio_risk import analyze_portfolio_risk
@@ -80,7 +80,7 @@ class _FailedHTTPClient:
 
 def test_live_market_provider_never_fabricates_price_or_news(monkeypatch):
     monkeypatch.setattr(httpx, "Client", _FailedHTTPClient)
-    provider = MockMarketDataProvider(allow_mock=False)
+    provider = MarketDataProvider(allow_mock=False)
 
     with pytest.raises(RuntimeError, match="market price"):
         provider.get_latest_price("UNKNOWN")
@@ -92,7 +92,7 @@ def test_live_fundamental_provider_never_returns_mock_snapshot(monkeypatch):
     monkeypatch.setattr(httpx, "Client", _FailedHTTPClient)
 
     with pytest.raises(RuntimeError, match="fundamental"):
-        MockFundamentalProvider(allow_mock=False).get_fundamentals("UNKNOWN")
+        FundamentalProvider(allow_mock=False).get_fundamentals("UNKNOWN")
 
 
 def test_structured_stock_context_minimizes_account_data():
@@ -179,26 +179,6 @@ def test_gemini_json_request_is_structured_only_and_not_falsely_grounded(monkeyp
     assert client.generate_text('{"structured": true}', tools=[]) == '{"summary": "ok"}'
     assert "tools" not in captured_payloads[1]
     assert client.last_grounding_used is False
-
-
-def test_ai_configuration_does_not_persist_api_key(monkeypatch):
-    from app.api.auth_deps import Principal
-
-    persisted: list[dict[str, str]] = []
-    monkeypatch.setattr(
-        "app.core.persistence.update_env_file",
-        lambda values: persisted.append(values),
-    )
-
-    ai_routes.configure_ai(
-        ai_routes.AIConfigureRequest(
-            api_key="test-key-123456789",
-            model="gemini-2.5-flash",
-        ),
-        principal=Principal(user_id="owner@example.com", role="owner", scopes={"configuration:write"}),
-    )
-
-    assert all("GEMINI_API_KEY" not in values for values in persisted)
 
 
 def test_fallback_analysis_contains_no_invented_market_facts_or_orders():

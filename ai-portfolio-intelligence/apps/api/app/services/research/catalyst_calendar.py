@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+from app.services.market_data.provider import synthetic_data_enabled
+
 
 def build_catalyst_calendar(
     symbols: list[str],
@@ -85,13 +87,11 @@ def build_catalyst_calendar(
 
 def _news_catalysts(symbol: str, today: date) -> list[dict[str, Any]]:
     try:
-        import sys
 
-        from app.core.config import settings
-        from app.services.market_data.mock_provider import MockMarketDataProvider
+        from app.services.market_data.provider import MarketDataProvider
 
-        allow_mock = settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
-        news = MockMarketDataProvider(allow_mock=allow_mock).get_recent_news(symbol)
+        allow_mock = synthetic_data_enabled()
+        news = MarketDataProvider(allow_mock=allow_mock).get_recent_news(symbol)
     except Exception:
         return []
     out: list[dict[str, Any]] = []

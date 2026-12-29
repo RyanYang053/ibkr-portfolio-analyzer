@@ -54,3 +54,9 @@ ai-portfolio-intelligence/apps/api/app/data/state/
 ai-portfolio-intelligence/apps/api/ai_reports.json
 ai-portfolio-intelligence/apps/api/theses.json
 *.tsbuildinfo
+
+# Packaging
+ai-portfolio-intelligence/apps/api/app/web_dist/
+*.egg-info/
+_site/
+.hypothesis/

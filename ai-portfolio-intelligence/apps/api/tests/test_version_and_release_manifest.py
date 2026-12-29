@@ -10,6 +10,7 @@ from app.main import app
 from app.schemas.domain import AccountSummary, utc_now
 from app.services.data_quality.validation import prepare_professional_response
 from app.services.tax.canadian_acb import build_canadian_acb_report
+from app.version import __version__
 from scripts.write_release_manifest import build_manifest
 from tests.test_tax_modules import _txn
 
@@ -22,7 +23,7 @@ def test_version_endpoint_exposes_release_fields(monkeypatch):
     assert response.status_code == 200
     payload = response.json()
     assert payload["git_sha"] == "abc123deadbeef"
-    assert payload["app_version"] == "0.1.0"
+    assert payload["app_version"] == __version__
     assert "alembic_head" in payload
     assert payload["environment"]
     assert len(payload["methodology_registry_digest"]) == 64

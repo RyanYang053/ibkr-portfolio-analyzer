@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -9,13 +10,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.core.paths import writable_data_dir
 from app.db.postgres_guard import require_postgres_persistence
 from app.db.sql_dialect import json_cast
 from app.db.state_store import postgres_available
 
-_CORE_DIR = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-_APP_DIR = __import__("os").path.dirname(_CORE_DIR)
-AUDIT_LOG_FILE = __import__("os").path.join(_APP_DIR, "data", "audit_logs.json")
+AUDIT_LOG_FILE = os.path.join(writable_data_dir(), "audit_logs.json")
 
 
 def _table_available() -> bool:

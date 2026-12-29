@@ -70,18 +70,9 @@ def data_health_overview(
             broker_status["flex_configured"] = False
     except Exception as exc:
         broker_status = {"connected": False, "message": str(exc)}
-    try:
-        from app.services.ai.scheduled_analysis_service import list_recent_schedule_runs
+    from app.api.routes.ai import _load_runs
 
-        schedule_runs = list_recent_schedule_runs()
-    except Exception:
-        try:
-            from app.api.routes.ai import _load_settings
-
-            schedule = _load_settings()
-            schedule_runs = list(schedule.get("runs") or [])
-        except Exception:
-            schedule_runs = []
+    schedule_runs = _load_runs()
 
     report = build_data_health_report(
         account_id=account_id,

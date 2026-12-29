@@ -1,0 +1,95 @@
+name: Release
+
+# Runs when a release with a v* tag is published. The desktop app has its own workflow and tags.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ai-portfolio-intelligence/package-lock.json
+      - name: The tag matches the version in the code
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: grep --quiet "\"${TAG#v}\"" ai-portfolio-intelligence/apps/api/app/version.py
+      - run: npm ci --prefix ai-portfolio-intelligence
+      - run: pip install build && python scripts/build_wheel.py --output dist
+      - name: A clean install runs
+        run: |
+          pipx install dist/*.whl
+          portfolio-analyzer --version
+          portfolio-analyzer report --output dist/sample-report.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: dist
+      - if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  image:
+    needs: package
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ github.event.release.tag_name }}
+            ${{ steps.name.outputs.image }}:latest
+
+  # Off until the project is registered on PyPI with this workflow as trusted publisher
+  # and the repository variable PUBLISH_TO_PYPI is set to true.
+  pypi:
+    needs: package
+    if: github.event_name == 'release' && vars.PUBLISH_TO_PYPI == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist
+      - run: rm -f dist/*.html
+      - uses: pypa/gh-action-pypi-publish@release/v1

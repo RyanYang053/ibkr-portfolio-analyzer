@@ -30,7 +30,6 @@ def test_stock_prompt_enforces_evidence_and_no_trading_language():
 def test_stock_report_falls_back_without_gemini_key_and_keeps_disclaimer(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr("app.services.ai.client.settings.gemini_api_key", None)
-    monkeypatch.setattr("app.services.ai.client._runtime_api_key", None)
     adapter = MockIBKRAdapter()
     position = next(position for position in adapter.get_positions("MOCK-001") if position.symbol == "MSFT")
 
@@ -168,8 +167,8 @@ def test_missing_price_removes_add_zone_but_keeps_evidence_traceability():
 def test_live_symbol_without_mock_history_marks_technicals_missing_instead_of_crashing():
     position = Position(
         account_id="LIVE-001",
-        symbol="AMZN",
-        company_name="AMZN",
+        symbol="ZZZZ",
+        company_name="ZZZZ",
         asset_class="STK",
         quantity=100,
         avg_cost=239.31,
@@ -190,7 +189,7 @@ def test_live_symbol_without_mock_history_marks_technicals_missing_instead_of_cr
 
     report = generate_stock_research_report(position)
 
-    assert report["symbol"] == "AMZN"
+    assert report["symbol"] == "ZZZZ"
     assert report["schema_version"] == "stock_ai_analysis.v1"
     assert "technicals" in report["data_quality"]["missing_categories"]
     assert report["scores"]["technical_score"] is None

@@ -1,41 +1,26 @@
 from __future__ import annotations
 
-import json
-import os
 from datetime import datetime, timezone
+from threading import RLock
 from typing import Any
 
+from app.db.state_store import get_state_store
 from app.schemas.domain import Position
 from app.services.tenant_scope import scoped_record_key
 
-THESES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "theses.json")
+_NAMESPACE, _KEY = "investment_theses", "all"
+_lock = RLock()
 
 
 def _load_theses() -> dict[str, dict[str, Any]]:
-    from app.db.legacy_bridge import read_json_with_legacy
-
-    data = read_json_with_legacy("investment_theses", "all", THESES_FILE if os.path.exists(THESES_FILE) else None, default={})
+    data = get_state_store().read_json(_NAMESPACE, _KEY, default={})
     return data if isinstance(data, dict) else {}
-
-
-_runtime_theses: dict[str, dict[str, Any]] = _load_theses()
-
-
-def _save_theses() -> None:
-    from app.db.legacy_bridge import write_json_state
-
-    write_json_state("investment_theses", "all", _runtime_theses)
-    try:
-        with open(THESES_FILE, "w", encoding="utf-8") as f:
-            json.dump(_runtime_theses, f, indent=2)
-    except Exception:
-        pass
 
 
 def get_thesis(symbol: str, *, user_id: str) -> dict[str, Any]:
     normalized = symbol.upper()
     key = scoped_record_key(user_id, normalized)
-    return _runtime_theses.get(
+    return _load_theses().get(
         key,
         {
             "symbol": normalized,
@@ -68,8 +53,8 @@ def update_thesis(
         "created_at": existing.get("created_at", now),
         "updated_at": now,
     }
-    _runtime_theses[key] = updated
-    _save_theses()
+    with _lock:
+        get_state_store().write_json(_NAMESPACE, _KEY, {**_load_theses(), key: updated})
     return updated
 
 

@@ -40,7 +40,7 @@ def _readiness(stages: list[OnboardingStage]) -> dict[str, object]:
         complete = sum(1 for n in names if status_by_stage.get(n) == StageStatus.COMPLETE)
         return round(complete / len(names), 3)
 
-    scores = {group: score(names) for group, names in READINESS_GROUPS.items()}
+    scores: dict[str, object] = {group: score(names) for group, names in READINESS_GROUPS.items()}
     overall_complete = sum(1 for s in stages if s.status == StageStatus.COMPLETE)
     scores["overall"] = round(overall_complete / len(ONBOARDING_STAGES), 3)
     return scores

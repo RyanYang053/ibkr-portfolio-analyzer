@@ -1,7 +1,22 @@
-# Contributing to IBKR Portfolio Analyzer
+# Contributing
 
-Bug reports, focused pull requests, documentation and reproducible examples are welcome.
+Thank you for helping. Small, focused changes are the easiest to review.
 
-Search existing issues, fork the repository, create a focused branch, and follow the README setup. Run `cd ai-portfolio-intelligence/apps/api && python -m pytest tests -q` (add `RUN_LIVE_MARKET_TESTS=1` to include live Yahoo Finance tests) and the demo (`python scripts/demo.py` or `python ai-portfolio-intelligence/scripts/run_browser_demo.py`); include commands and actual results. Use synthetic data, never real statements, account identifiers, credentials or private databases. Preserve read-only, policy and approval controls. Discuss new dependencies and data rights before integration.
+**Good first contributions**
 
-First contributions: test installation on a clean environment, improve a synthetic fixture, add an edge-case regression, or improve a confusing output. See SECURITY.md for private vulnerability reports.
+- A Flex report that imports wrongly: the smallest XML that shows it, with invented figures.
+- An exchange whose prices are missing (`services/market_data/symbols.py`).
+- A translation, or a better word in an existing one.
+- A clearer explanation where the app confused you.
+
+**How to**
+
+1. Fork the repository and create a branch.
+2. Set up as described in [docs/development.md](docs/development.md).
+3. Add a test. For a calculation, write down the expected figure and how you got it.
+4. Run the checks listed there and open a pull request that says what changed and why.
+
+For a new feature, please open an issue first.
+
+**Never** add order functions, real account data, tokens or statements. By contributing you agree to the
+[MIT license](LICENSE) and the [code of conduct](CODE_OF_CONDUCT.md).

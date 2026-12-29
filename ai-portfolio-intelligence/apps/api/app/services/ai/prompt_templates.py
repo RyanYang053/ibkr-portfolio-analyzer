@@ -168,7 +168,7 @@ def build_stock_analysis_prompt(*, position: Position, score: Any, recommendatio
         + "\nReturn strict JSON only. Do not wrap JSON in markdown.\n"
         + "Every generated claim must include evidence_ids that reference the evidence array.\n"
         + "If confidence limits or action overrides are present in data_quality, obey them exactly.\n"
-        + "Gemini receives only structured portfolio, risk, technical, fundamental, valuation, and catalyst data.\n"
+        + "You receive only structured portfolio, risk, technical, fundamental, valuation, and catalyst data.\n"
         + "Do not request, infer, or mention broker credentials.\n"
         + "Analyze the stock using only the provided structured data:\n"
         + json.dumps(payload, indent=2, sort_keys=True)

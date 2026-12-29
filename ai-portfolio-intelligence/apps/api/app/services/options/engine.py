@@ -58,6 +58,30 @@ def norm_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+def probability_beyond(
+    spot: float,
+    level: float,
+    implied_volatility: float,
+    expiration: date,
+    *,
+    above: bool,
+    risk_free_rate: float = 0.045,
+    today: date | None = None,
+) -> float | None:
+    """Risk-neutral chance (percent) that the price finishes above or below ``level``.
+
+    This is the probability the option prices imply under a lognormal model. It is not a
+    forecast, and it says nothing about how much is gained or lost.
+    """
+    days = (expiration - (today or date.today())).days
+    if min(spot, level, implied_volatility) <= 0 or days <= 0:
+        return None
+    years = days / 365.0
+    deviation = implied_volatility * math.sqrt(years)
+    d2 = (math.log(spot / level) + (risk_free_rate - 0.5 * implied_volatility**2) * years) / deviation
+    return round(100.0 * norm_cdf(d2 if above else -d2), 1)
+
+
 def norm_pdf(x: float) -> float:
     return math.exp(-0.5 * x * x) / math.sqrt(2.0 * math.pi)
 

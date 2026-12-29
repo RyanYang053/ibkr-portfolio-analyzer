@@ -122,6 +122,12 @@ fn main() {
                 .inner_size(1280.0, 860.0)
                 .resizable(true)
                 .initialization_script(&bootstrap)
+                // Windows only. Current WebView2 versions keep pages from reaching 127.0.0.1
+                // without a permission prompt that a webview never shows, which would cut this
+                // window off from its own engine. The other three are Tauri's defaults.
+                .additional_browser_args(
+                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,LocalNetworkAccessChecks",
+                )
                 .build()?;
 
             app.manage(AppState {

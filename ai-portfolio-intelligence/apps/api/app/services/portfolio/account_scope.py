@@ -11,8 +11,8 @@ from app.services.broker.base import BrokerAdapter
 CONSOLIDATED_ANALYTICS_UNAVAILABLE = {
     "code": "CONSOLIDATED_ANALYTICS_UNAVAILABLE",
     "message": (
-        "Consolidated multi-account analytics are unavailable. "
-        "Request a specific account_id for performance, tax, attribution, risk history, and construction proposals."
+        "This report is kept per account. "
+        "Request a specific account_id for tax lots, tax reconciliation and the decision journal."
     ),
     "status": "unavailable",
 }
@@ -44,6 +44,20 @@ def require_single_account_id(
         return accounts[0].id
 
     raise HTTPException(status_code=422, detail=CONSOLIDATED_ANALYTICS_UNAVAILABLE)
+
+
+def analytics_scope_id(
+    account_id: Optional[str],
+    summary_account_id: str,
+    adapter: BrokerAdapter,
+) -> str:
+    """Resolve the scope for measures that are valid across accounts (returns, risk, attribution).
+
+    Tax lots and journals stay per account; use ``require_single_account_id`` for those.
+    """
+    if is_consolidated_scope(account_id, summary_account_id) and len(adapter.get_accounts()) > 1:
+        return "all"
+    return require_single_account_id(account_id, summary_account_id, adapter)
 
 
 def resolve_portfolio_account_id(

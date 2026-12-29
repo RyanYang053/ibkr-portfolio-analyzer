@@ -80,14 +80,9 @@ def desktop_backup(
     payload = body or {}
     passphrase = payload.get("passphrase")
     path = backup_desktop_data(reason=str(payload.get("reason") or "manual"), passphrase=passphrase)
-    encrypted = None
-    if path and passphrase:
-        candidate = path.with_suffix(".zip.paeb1")
-        if candidate.exists():
-            encrypted = str(candidate)
     return {
         "backup_path": str(path) if path else None,
-        "encrypted_path": encrypted,
+        "encrypted": bool(passphrase),
         "persistence_backend": settings.persistence_backend if is_desktop_local() else None,
         "owner_id": principal.user_id,
         "order_generated": False,

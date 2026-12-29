@@ -69,7 +69,7 @@ def research_queue(
         )
     queue = ResearchQueueService().build_queue(account_id=resolved, holdings=holdings)
     queue["catalysts"] = build_catalyst_calendar(
-        symbols=[h["symbol"] for h in holdings[:20]],
+        symbols=[str(h["symbol"]) for h in holdings[:20]],
         option_positions=option_positions,
     )
     queue["order_generated"] = False

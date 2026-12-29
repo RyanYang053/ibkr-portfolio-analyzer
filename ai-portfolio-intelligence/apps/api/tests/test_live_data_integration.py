@@ -1,8 +1,8 @@
 import pytest
 
 from app.schemas.domain import AccountSummary, Position, utc_now
-from app.services.fundamentals.mock_provider import MockFundamentalProvider
-from app.services.market_data.mock_provider import MockMarketDataProvider
+from app.services.fundamentals.provider import FundamentalProvider
+from app.services.market_data.provider import MarketDataProvider
 from app.services.risk.history_reconstructor import reconstruct_portfolio_history
 
 pytestmark = pytest.mark.live
@@ -10,12 +10,12 @@ pytestmark = pytest.mark.live
 
 def test_live_yahoo_finance_connectivity():
     # 1. Test market price fetching
-    market_provider = MockMarketDataProvider(allow_mock=False)
+    market_provider = MarketDataProvider(allow_mock=False)
     price = market_provider.get_latest_price("AAPL")
     assert price > 0.0, f"Latest price for AAPL should be positive, got {price}"
 
     # 2. Test fundamentals fetching
-    fundamental_provider = MockFundamentalProvider(allow_mock=False)
+    fundamental_provider = FundamentalProvider(allow_mock=False)
     fundamentals = fundamental_provider.get_fundamentals("AAPL")
     assert fundamentals.symbol == "AAPL"
     assert fundamentals.revenue_growth_yoy is not None
@@ -99,9 +99,9 @@ def test_live_advanced_risk_metrics_calculation(monkeypatch):
     import sys
 
     from app.services.risk.advanced_risk import calculate_advanced_risk_metrics
-    # Force MockMarketDataProvider to not use mock
-    monkeypatch.setattr(MockMarketDataProvider, "__init__", lambda self, allow_mock=None: setattr(self, "allow_mock", False))
-    monkeypatch.setattr(MockFundamentalProvider, "__init__", lambda self, allow_mock=None: setattr(self, "allow_mock", False))
+    # Force MarketDataProvider to not use mock
+    monkeypatch.setattr(MarketDataProvider, "__init__", lambda self, allow_mock=None: setattr(self, "allow_mock", False))
+    monkeypatch.setattr(FundamentalProvider, "__init__", lambda self, allow_mock=None: setattr(self, "allow_mock", False))
     
     # Construct position and summary
     pos_aapl = Position(

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-import os
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,8 +9,17 @@ from app.api.account_deps import resolve_authorized_account_id, resolve_portfoli
 from app.api.auth_deps import Principal, get_current_principal, require_scope
 from app.api.deps import broker_not_configured_error, get_broker_adapter
 from app.core.audit import log_audit_action
-from app.core.config import settings
-from app.services.ai.client import GeminiClient, configure_runtime_gemini
+from app.db.state_store import get_state_store
+from app.services.ai.client import (
+    DEFAULT_BASE_URLS,
+    DEFAULT_MODELS,
+    AIProviderError,
+    ProviderName,
+    clear_ai_config,
+    create_ai_client,
+    is_local_address,
+    save_ai_config,
+)
 from app.services.ai.report_generator import generate_ai_portfolio_memo, generate_stock_research_report
 from app.services.ai.thesis_tracker import get_thesis, update_thesis
 from app.services.broker.base import BrokerAdapter
@@ -25,18 +32,17 @@ router = APIRouter(
     dependencies=[Depends(get_current_principal)],
 )
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-SETTINGS_FILE = os.path.join(DATA_DIR, "schedule_settings.json")
-RUNS_FILE = os.path.join(DATA_DIR, "schedule_runs.json")
 
 
 class AIConfigureRequest(BaseModel):
-    api_key: str = Field(min_length=10)
-    model: str = "gemini-2.5-flash"
+    provider: ProviderName = "gemini"
+    api_key: Optional[str] = Field(default=None, min_length=8, max_length=500)
+    model: Optional[str] = Field(default=None, max_length=120)
+    base_url: Optional[str] = Field(default=None, max_length=300)
 
 
 class ThesisUpdateRequest(BaseModel):
-    thesis: str = Field(min_length=10)
+    thesis: str = Field(max_length=10_000)
     key_assumptions: list[str] = Field(default_factory=list)
     break_triggers: list[str] = Field(default_factory=list)
 
@@ -53,64 +59,50 @@ class ScheduledAnalyzeRequest(BaseModel):
 
 
 def _load_settings() -> dict[str, Any]:
-    from app.db.legacy_bridge import read_json_with_legacy, write_json_state
-
     default = {
         "enabled": False,
         "morning_time": "09:30",
         "midday_time": "12:30",
         "night_time": "20:00",
     }
-    data = read_json_with_legacy("ai_schedule", "settings", SETTINGS_FILE if os.path.exists(SETTINGS_FILE) else None, default=None)
-    if isinstance(data, dict):
-        return data
-    write_json_state("ai_schedule", "settings", default)
-    return default
+    data = get_state_store().read_json("ai_schedule", "settings", default=None)
+    return data if isinstance(data, dict) else default
 
 
 def _save_settings(settings: dict[str, Any]) -> None:
-    from app.db.legacy_bridge import write_json_state
-
-    write_json_state("ai_schedule", "settings", settings)
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=2)
-
-
-def _seed_initial_runs() -> list[dict[str, Any]]:
-    return []
+    get_state_store().write_json("ai_schedule", "settings", settings)
 
 
 def _load_runs() -> list[dict[str, Any]]:
-    from app.db.legacy_bridge import read_json_with_legacy, write_json_state
-
-    data = read_json_with_legacy("ai_schedule", "runs", RUNS_FILE if os.path.exists(RUNS_FILE) else None, default=None)
-    if isinstance(data, list):
-        return data
-    runs = _seed_initial_runs()
-    write_json_state("ai_schedule", "runs", runs)
-    return runs
+    data = get_state_store().read_json("ai_schedule", "runs", default=None)
+    return data if isinstance(data, list) else []
 
 
 def _save_runs(runs: list[dict[str, Any]]) -> None:
-    from app.db.legacy_bridge import write_json_state
+    get_state_store().write_json("ai_schedule", "runs", runs)
 
-    write_json_state("ai_schedule", "runs", runs)
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(RUNS_FILE, "w", encoding="utf-8") as f:
-        json.dump(runs, f, indent=2)
+
+def _provider_status() -> dict[str, object]:
+    client = create_ai_client()
+    return {
+        "provider": client.provider,
+        "model": client.model,
+        "base_url": client.base_url,
+        "configured": client.configured,
+        "local": client.provider != "none" and is_local_address(client.base_url or ""),
+        "mode": "live" if client.configured else "deterministic_fallback",
+    }
 
 
 @router.get("/status")
 def ai_status() -> dict[str, object]:
-    client = GeminiClient()
-    settings = _load_settings()
     return {
-        "provider": "gemini",
-        "model": client.model,
-        "configured": client.configured,
-        "mode": "live_gemini" if client.configured else "deterministic_fallback",
-        "schedule": settings,
+        **_provider_status(),
+        "providers": [
+            {"id": name, "default_model": model, "default_base_url": DEFAULT_BASE_URLS.get(name)}
+            for name, model in DEFAULT_MODELS.items()
+        ],
+        "schedule": _load_settings(),
     }
 
 
@@ -119,25 +111,41 @@ def configure_ai(
     payload: AIConfigureRequest,
     principal: Principal = Depends(get_current_principal),
 ) -> dict[str, object]:
-    if settings.environment != "development":
-        raise HTTPException(
-            status_code=403,
-            detail="Runtime AI credential changes are disabled in production",
+    """Choose the AI provider. The key is stored in the OS keychain and never returned."""
+    try:
+        saved = save_ai_config(
+            payload.provider, model=payload.model, base_url=payload.base_url, api_key=payload.api_key
         )
-    configure_runtime_gemini(payload.api_key, payload.model)
-    client = GeminiClient()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     log_audit_action(
         action="ai_configured",
         object_type="configuration",
-        object_id=payload.model,
+        object_id=payload.provider,
         actor_id=principal.user_id,
+        metadata={"model": saved["model"]},
     )
-    return {
-        "provider": "gemini",
-        "model": client.model,
-        "configured": client.configured,
-        "mode": "live_gemini" if client.configured else "deterministic_fallback",
-    }
+    return {**_provider_status(), "key_storage": saved["key_storage"]}
+
+
+@router.delete("/configure", dependencies=[Depends(require_scope("configuration:write"))])
+def disable_ai(principal: Principal = Depends(get_current_principal)) -> dict[str, object]:
+    clear_ai_config()
+    log_audit_action(action="ai_disabled", object_type="configuration", actor_id=principal.user_id)
+    return _provider_status()
+
+
+@router.post("/test", dependencies=[Depends(require_scope("configuration:write"))])
+def test_ai() -> dict[str, object]:
+    """Send one harmless prompt (no portfolio data) to check the connection."""
+    client = create_ai_client()
+    if not client.configured:
+        raise HTTPException(status_code=422, detail="Choose a provider first.")
+    try:
+        client.generate_text("Reply with the single word: ready")
+    except AIProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"ok": True, **_provider_status()}
 
 
 def _get_filtered_runs(adapter: BrokerAdapter) -> list[dict[str, Any]]:
@@ -315,5 +323,5 @@ def _get_fallback_analysis_text(period: str, net_liq: float, cash: float) -> str
     return f"""### **{label} Portfolio Data Check**
 
 * **Portfolio Snapshot**: Net liquidation is ${net_liq:,.2f}; cash is ${cash:,.2f}.
-* **Market Analysis**: Current market, technical, and catalyst data unavailable because Gemini analysis did not complete.
+* **Market Analysis**: Current market, technical, and catalyst data unavailable because no AI commentary was produced.
 * **Decision Support**: No security action or price level is generated from incomplete data. Refresh after the missing data source is restored."""

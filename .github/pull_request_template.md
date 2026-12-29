@@ -1,9 +1,8 @@
-## What changed and why?
+## What changes, and why
 
-## Verification
-- [ ] Relevant tests run; include actual commands and results
-- [ ] Demo checked if affected
-- [ ] No personal data or secrets
-- [ ] Read-only, policy and approval gates preserved
+## How it was checked
 
-## Limitations / follow-up
+- [ ] Tests cover the change, and all checks pass
+- [ ] Changed figures are explained, with a worked example
+- [ ] No order functions, no real account data
+- [ ] Screenshots for visible changes (demo data only)

@@ -1,4 +1,5 @@
 import os
+import tempfile
 
 import pytest
 
@@ -15,10 +16,13 @@ def pytest_collection_modifyitems(config, items):
 # Force broker mode to default ibkr_readonly for test suite configuration isolation,
 # ensuring developer overrides in local .env do not fail base configuration tests.
 os.environ["BROKER_MODE"] = "ibkr_readonly"
+# Nothing a test writes may land in the source tree.
+os.environ["PORTFOLIO_DATA_DIR"] = tempfile.mkdtemp(prefix="portfolio-analyzer-tests-")
 os.environ["DISABLE_AUTH_ENFORCEMENT"] = "true"
 os.environ["PERSISTENCE_BACKEND"] = "json"
 os.environ["SCHEDULER_RUN_IN_API"] = "false"
 os.environ["ENVIRONMENT"] = "development"
+os.environ["ALLOW_SYNTHETIC_MARKET_DATA"] = "true"
 
 
 @pytest.fixture(autouse=True)

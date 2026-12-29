@@ -4,19 +4,54 @@
       "AIConfigureRequest": {
         "properties": {
           "api_key": {
-            "minLength": 10,
-            "title": "Api Key",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
           },
           "model": {
-            "default": "gemini-2.5-flash",
-            "title": "Model",
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "default": "gemini",
+            "enum": [
+              "ollama",
+              "openai",
+              "anthropic",
+              "gemini"
+            ],
+            "title": "Provider",
             "type": "string"
           }
         },
-        "required": [
-          "api_key"
-        ],
         "title": "AIConfigureRequest",
         "type": "object"
       },
@@ -184,10 +219,15 @@
       "ChatMessage": {
         "properties": {
           "content": {
+            "maxLength": 20000,
             "title": "Content",
             "type": "string"
           },
           "role": {
+            "enum": [
+              "user",
+              "model"
+            ],
             "title": "Role",
             "type": "string"
           }
@@ -205,25 +245,38 @@
             "items": {
               "$ref": "#/components/schemas/ChatMessage"
             },
+            "maxItems": 50,
             "title": "History",
             "type": "array"
           },
           "message": {
+            "maxLength": 4000,
+            "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "share_amounts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Amounts"
           },
           "tagged_symbols": {
             "items": {
               "type": "string"
             },
+            "maxItems": 4,
             "title": "Tagged Symbols",
             "type": "array"
           }
         },
         "required": [
-          "message",
-          "tagged_symbols",
-          "history"
+          "message"
         ],
         "title": "ChatRequest",
         "type": "object"
@@ -410,6 +463,7 @@
           },
           "records": {
             "items": {
+              "additionalProperties": true,
               "type": "object"
             },
             "title": "Records",
@@ -684,9 +738,24 @@
         "title": "FinancialPlanUpsert",
         "type": "object"
       },
+      "FlexQueryIdRequest": {
+        "properties": {
+          "query_id": {
+            "pattern": "^\\d{3,12}$",
+            "title": "Query Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_id"
+        ],
+        "title": "FlexQueryIdRequest",
+        "type": "object"
+      },
       "GoalFeasibility": {
         "properties": {
           "assumptions": {
+            "additionalProperties": true,
             "title": "Assumptions",
             "type": "object"
           },
@@ -755,6 +824,7 @@
           },
           "evidence": {
             "items": {
+              "additionalProperties": true,
               "type": "object"
             },
             "title": "Evidence",
@@ -792,10 +862,12 @@
         "description": "Security-workspace Overview (plan \u00a75.1) \u2014 works for owned and unowned names.\n\nEach section carries its own status so a missing sub-source degrades that\nsection rather than fabricating a value or failing the whole page (\u00a715.3).",
         "properties": {
           "data_quality": {
+            "additionalProperties": true,
             "title": "Data Quality",
             "type": "object"
           },
           "decision": {
+            "additionalProperties": true,
             "title": "Decision",
             "type": "object"
           },
@@ -803,10 +875,12 @@
             "$ref": "#/components/schemas/InstrumentRecord"
           },
           "market": {
+            "additionalProperties": true,
             "title": "Market",
             "type": "object"
           },
           "position": {
+            "additionalProperties": true,
             "title": "Position",
             "type": "object"
           },
@@ -975,6 +1049,7 @@
             "type": "integer"
           },
           "data_quality": {
+            "additionalProperties": true,
             "title": "Data Quality",
             "type": "object"
           },
@@ -1001,6 +1076,7 @@
       "InvestmentPolicy": {
         "properties": {
           "constraints": {
+            "additionalProperties": true,
             "title": "Constraints",
             "type": "object"
           },
@@ -1718,6 +1794,7 @@
             "title": "As Of"
           },
           "data_quality": {
+            "additionalProperties": true,
             "title": "Data Quality",
             "type": "object"
           },
@@ -1904,8 +1981,15 @@
       "PortfolioPnLSnapshot": {
         "properties": {
           "buying_power": {
-            "title": "Buying Power",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buying Power"
           },
           "cash": {
             "title": "Cash",
@@ -1958,8 +2042,15 @@
             "type": "boolean"
           },
           "margin_requirement": {
-            "title": "Margin Requirement",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Requirement"
           },
           "net_liquidation": {
             "title": "Net Liquidation",
@@ -1982,8 +2073,6 @@
           "timestamp",
           "net_liquidation",
           "cash",
-          "buying_power",
-          "margin_requirement",
           "daily_pnl",
           "daily_pnl_percent",
           "positions"
@@ -2096,6 +2185,17 @@
             "title": "Symbol",
             "type": "string"
           },
+          "trading_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trading Currency"
+          },
           "unrealized_pnl": {
             "title": "Unrealized Pnl",
             "type": "number"
@@ -2129,6 +2229,17 @@
       },
       "PositionPnL": {
         "properties": {
+          "base_market_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Market Value"
+          },
           "con_id": {
             "anyOf": [
               {
@@ -2211,6 +2322,43 @@
           "unrealized_pnl"
         ],
         "title": "PositionPnL",
+        "type": "object"
+      },
+      "RebalanceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_sells": {
+            "default": true,
+            "title": "Allow Sells",
+            "type": "boolean"
+          },
+          "contribution": {
+            "default": 0.0,
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Contribution",
+            "type": "number"
+          },
+          "drift_band": {
+            "default": 0.0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Drift Band",
+            "type": "number"
+          },
+          "targets": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "maxProperties": 2000,
+            "title": "Targets",
+            "type": "object"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "RebalanceRequest",
         "type": "object"
       },
       "RebuildPolicyRequest": {
@@ -2572,6 +2720,24 @@
         "title": "StageStatus",
         "type": "string"
       },
+      "TargetsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "maxProperties": 2000,
+            "title": "Targets",
+            "type": "object"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "TargetsUpdate",
+        "type": "object"
+      },
       "ThesisPutRequest": {
         "properties": {
           "author": {
@@ -2614,7 +2780,7 @@
             "type": "array"
           },
           "thesis": {
-            "minLength": 10,
+            "maxLength": 10000,
             "title": "Thesis",
             "type": "string"
           }
@@ -2953,6 +3119,13 @@
       },
       "ValidationError": {
         "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
           "loc": {
             "items": {
               "anyOf": [
@@ -2987,16 +3160,21 @@
       "WatchlistItem": {
         "properties": {
           "reason": {
+            "default": "",
+            "maxLength": 2000,
             "title": "Reason",
             "type": "string"
           },
           "symbol": {
+            "maxLength": 30,
+            "minLength": 1,
             "title": "Symbol",
             "type": "string"
           },
           "target_add_price": {
             "anyOf": [
               {
+                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
@@ -3008,6 +3186,7 @@
           "target_trim_review_price": {
             "anyOf": [
               {
+                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
@@ -3018,8 +3197,7 @@
           }
         },
         "required": [
-          "symbol",
-          "reason"
+          "symbol"
         ],
         "title": "WatchlistItem",
         "type": "object"
@@ -3027,9 +3205,9 @@
     }
   },
   "info": {
-    "summary": "Read-only AI portfolio intelligence and research API.",
+    "summary": "Read-only portfolio analytics for Interactive Brokers accounts.",
     "title": "Portfolio Analyzer",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3209,7 +3387,11 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Chat Ai Chat Post",
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -3227,12 +3409,34 @@
         },
         "summary": "Chat",
         "tags": [
-          "chat"
+          "ai"
         ]
       }
     },
     "/ai/configure": {
+      "delete": {
+        "operationId": "disable_ai_ai_configure_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disable Ai Ai Configure Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disable Ai",
+        "tags": [
+          "ai-research"
+        ]
+      },
       "post": {
+        "description": "Choose the AI provider. The key is stored in the OS keychain and never returned.",
         "operationId": "configure_ai_ai_configure_post",
         "requestBody": {
           "content": {
@@ -3249,6 +3453,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Configure Ai Ai Configure Post",
                   "type": "object"
                 }
@@ -3281,6 +3486,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Schedule Ai Schedule Get",
                   "type": "object"
                 }
@@ -3311,6 +3517,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Schedule Ai Schedule Put",
                   "type": "object"
                 }
@@ -3401,6 +3608,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Ai Status Ai Status Get",
                   "type": "object"
                 }
@@ -3410,6 +3618,30 @@
           }
         },
         "summary": "Ai Status",
+        "tags": [
+          "ai-research"
+        ]
+      }
+    },
+    "/ai/test": {
+      "post": {
+        "description": "Send one harmless prompt (no portfolio data) to check the connection.",
+        "operationId": "test_ai_ai_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Test Ai Ai Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Ai",
         "tags": [
           "ai-research"
         ]
@@ -3434,6 +3666,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Read Thesis Ai Thesis  Symbol  Get",
                   "type": "object"
                 }
@@ -3485,6 +3718,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Write Thesis Ai Thesis  Symbol  Put",
                   "type": "object"
                 }
@@ -3620,6 +3854,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Settings App Settings Get",
                   "type": "object"
                 }
@@ -3653,6 +3888,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Read Setting App Settings  Key  Get",
                   "type": "object"
                 }
@@ -3704,6 +3940,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Write Setting App Settings  Key  Put",
                   "type": "object"
                 }
@@ -3839,6 +4076,18 @@
               "title": "Account Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 365,
+              "maximum": 7300,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -3885,6 +4134,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Configure Readonly Broker Configure Readonly Post",
                   "type": "object"
                 }
@@ -3904,6 +4154,144 @@
           }
         },
         "summary": "Configure Readonly",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/import": {
+      "post": {
+        "description": "Import an Activity Flex report. The request body is the XML file itself.",
+        "operationId": "import_flex_file_broker_flex_import_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Import Flex File Broker Flex Import Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Import Flex File",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/imported": {
+      "delete": {
+        "description": "Remove every imported Flex account from this device.",
+        "operationId": "delete_imported_broker_flex_imported_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Imported Broker Flex Imported Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Imported",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/query-id": {
+      "put": {
+        "operationId": "save_flex_query_id_broker_flex_query_id_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlexQueryIdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Flex Query Id Broker Flex Query Id Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Flex Query Id",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/status": {
+      "get": {
+        "operationId": "flex_status_broker_flex_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Flex Status Broker Flex Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Flex Status",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/sync": {
+      "post": {
+        "description": "Download the saved Flex Query with the saved token and import it.",
+        "operationId": "sync_flex_service_broker_flex_sync_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sync Flex Service Broker Flex Sync Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sync Flex Service",
         "tags": [
           "broker-readonly"
         ]
@@ -3934,49 +4322,6 @@
         ]
       }
     },
-    "/broker/sync-flex": {
-      "post": {
-        "operationId": "sync_flex_broker_sync_flex_post",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "title": "Account Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Sync Flex Broker Sync Flex Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Sync Flex",
-        "tags": [
-          "broker-readonly"
-        ]
-      }
-    },
     "/broker/sync-readonly": {
       "post": {
         "operationId": "sync_readonly_broker_sync_readonly_post",
@@ -3985,6 +4330,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Sync Readonly Broker Sync Readonly Post",
                   "type": "object"
                 }
@@ -4025,6 +4371,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Replacement Universe Construction Replacement Universe Get",
                   "type": "object"
                 }
@@ -4075,6 +4422,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Construction Scenarios Construction Scenarios Get",
                   "type": "object"
                 }
@@ -4125,6 +4473,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Data Health Overview Data Health Get",
                   "type": "object"
                 }
@@ -4157,6 +4506,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Data Health Database Data Health Database Get",
                   "type": "object"
                 }
@@ -4189,6 +4539,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Evidence Filter Data Health Evidence Filter Post",
                   "type": "object"
                 }
@@ -4220,6 +4571,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": true,
                 "title": "Body",
                 "type": "object"
               }
@@ -4232,6 +4584,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Outcome Attribution Data Health Outcome Attribution Post",
                   "type": "object"
                 }
@@ -4274,6 +4627,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Point In Time Check Data Health Point In Time Post",
                   "type": "object"
                 }
@@ -4324,6 +4678,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Walk Forward Data Health Walk Forward Get",
                   "type": "object"
                 }
@@ -4366,6 +4721,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Walk Forward Evaluate Data Health Walk Forward Evaluate Post",
                   "type": "object"
                 }
@@ -4425,6 +4781,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Decision History Decisions History  Instrument Key  Get",
                   "type": "object"
                 }
@@ -4475,6 +4832,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Decision Queue Decisions Queue Get",
                   "type": "object"
                 }
@@ -4518,6 +4876,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Decision Decisions  Decision Id  Get",
                   "type": "object"
                 }
@@ -4571,6 +4930,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Respond To Decision Decisions  Decision Id  Respond Post",
                   "type": "object"
                 }
@@ -4629,6 +4989,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -4645,6 +5006,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Backup Desktop Backup Post",
                   "type": "object"
                 }
@@ -4679,6 +5041,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -4695,6 +5058,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Verify Restore Desktop Backup Verify Restore Post",
                   "type": "object"
                 }
@@ -4727,6 +5091,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Export Desktop Export Post",
                   "type": "object"
                 }
@@ -4749,6 +5114,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Status Desktop Status Get",
                   "type": "object"
                 }
@@ -4772,6 +5138,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Desktop Ui Ready Desktop Ui Ready Post",
                   "type": "object"
                 }
@@ -4816,6 +5183,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Health Dependencies Health Dependencies Get",
                   "type": "object"
                 }
@@ -4863,6 +5231,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Health Ready Health Ready Get",
                   "type": "object"
                 }
@@ -5081,6 +5450,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Entries Journal Get",
                   "type": "object"
                 }
@@ -5121,6 +5491,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Entry Journal Post",
                   "type": "object"
                 }
@@ -5164,6 +5535,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Journal Analytics Journal Analytics Get",
                   "type": "object"
                 }
@@ -5207,6 +5579,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Entry Journal  Entry Id  Get",
                   "type": "object"
                 }
@@ -5258,6 +5631,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Entry Journal  Entry Id  Patch",
                   "type": "object"
                 }
@@ -5311,6 +5685,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Add Review Journal  Entry Id  Review Post",
                   "type": "object"
                 }
@@ -5343,6 +5718,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market Calendar Markets Calendar Get",
                   "type": "object"
                 }
@@ -5365,6 +5741,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market Factors Markets Factors Get",
                   "type": "object"
                 }
@@ -5387,6 +5764,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market History Markets History Get",
                   "type": "object"
                 }
@@ -5451,6 +5829,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Market Sectors Markets Sectors Get",
                   "type": "object"
                 }
@@ -5473,6 +5852,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Methodologies Methodologies Get",
                   "type": "object"
                 }
@@ -5505,6 +5885,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Approve Methodology Methodologies Approvals Post",
                   "type": "object"
                 }
@@ -5547,6 +5928,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Validate Claim Methodologies Validate Claim Post",
                   "type": "object"
                 }
@@ -5597,6 +5979,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Evaluate Monitoring Monitoring Evaluate Post",
                   "type": "object"
                 }
@@ -5647,6 +6030,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Monitoring Events Monitoring Events Get",
                   "type": "object"
                 }
@@ -5691,6 +6075,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -5707,6 +6092,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Acknowledge Event Monitoring Events  Event Id  Acknowledge Post",
                   "type": "object"
                 }
@@ -5751,6 +6137,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -5767,6 +6154,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Resolve Event Monitoring Events  Event Id  Resolve Post",
                   "type": "object"
                 }
@@ -5811,6 +6199,7 @@
               "schema": {
                 "anyOf": [
                   {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   {
@@ -5827,6 +6216,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Snooze Event Monitoring Events  Event Id  Snooze Post",
                   "type": "object"
                 }
@@ -5877,6 +6267,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Notifications Monitoring Notifications Get",
                   "type": "object"
                 }
@@ -5909,6 +6300,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Flush Notifications Monitoring Notifications Flush Post",
                   "type": "object"
                 }
@@ -5949,6 +6341,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Options Expiry Monitoring Options Expiry Get",
                   "type": "object"
                 }
@@ -5981,6 +6374,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Onboarding Readiness Onboarding Readiness Get",
                   "type": "object"
                 }
@@ -6024,6 +6418,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Stage Onboarding Stages  Stage  Put",
                   "type": "object"
                 }
@@ -6056,6 +6451,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Onboarding State Onboarding State Get",
                   "type": "object"
                 }
@@ -6090,6 +6486,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Account Roles Planning Account Roles Get",
                   "type": "object"
                 }
@@ -6142,6 +6539,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Upsert Account Roles Planning Account Roles Put",
                   "type": "object"
                 }
@@ -6186,6 +6584,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Feasibility Planning Feasibility Get",
                   "type": "object"
                 }
@@ -6230,6 +6629,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Goals Planning Goals Get",
                   "type": "object"
                 }
@@ -6282,6 +6682,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Goal Planning Goals Post",
                   "type": "object"
                 }
@@ -6335,6 +6736,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Delete Goal Planning Goals  Goal Id  Delete",
                   "type": "object"
                 }
@@ -6396,6 +6798,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Goal Planning Goals  Goal Id  Put",
                   "type": "object"
                 }
@@ -6445,6 +6848,7 @@
                       "$ref": "#/components/schemas/FinancialPlan"
                     },
                     {
+                      "additionalProperties": true,
                       "type": "object"
                     }
                   ],
@@ -6789,6 +7193,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Decision Center Overview Portfolio Decision Center Get",
                   "type": "object"
                 }
@@ -6886,6 +7291,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Decision Monitoring Portfolio Decision Monitoring Get",
                   "type": "object"
                 }
@@ -6944,6 +7350,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Post Decision Monitoring Portfolio Decision Monitoring Post",
                   "type": "object"
                 }
@@ -7059,6 +7466,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Holding Decision Portfolio Holdings  Instrument Key  Decision Get",
                   "type": "object"
                 }
@@ -7118,6 +7526,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Holding Lenses Portfolio Holdings  Instrument Key  Lenses Get",
                   "type": "object"
                 }
@@ -7187,6 +7596,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Simulate Holding Portfolio Holdings  Instrument Key  Simulate Post",
                   "type": "object"
                 }
@@ -7246,6 +7656,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Holding Thesis Portfolio Holdings  Instrument Key  Thesis Get",
                   "type": "object"
                 }
@@ -7313,6 +7724,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Put Holding Thesis Portfolio Holdings  Instrument Key  Thesis Put",
                   "type": "object"
                 }
@@ -7334,6 +7746,54 @@
         "summary": "Put Holding Thesis",
         "tags": [
           "decision-center"
+        ]
+      }
+    },
+    "/portfolio/income": {
+      "get": {
+        "description": "Dividends and interest received, plus expected income at current holdings.",
+        "operationId": "income_report_portfolio_income_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Income Report",
+        "tags": [
+          "portfolio"
         ]
       }
     },
@@ -7393,6 +7853,7 @@
               "application/json": {
                 "schema": {
                   "items": {
+                    "additionalProperties": true,
                     "type": "object"
                   },
                   "title": "Response Methodologies Portfolio Methodologies Get",
@@ -7493,6 +7954,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Portfolio Options Portfolio Options Get",
                   "type": "object"
                 }
@@ -7559,6 +8021,74 @@
           }
         },
         "summary": "Performance",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/performance/report": {
+      "get": {
+        "description": "Daily series, benchmark, monthly returns, drawdowns and value bridge for charts.",
+        "operationId": "performance_report_portfolio_performance_report_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "default": "SPY",
+              "title": "Benchmark",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Performance Report",
         "tags": [
           "portfolio"
         ]
@@ -7872,6 +8402,58 @@
         ]
       }
     },
+    "/portfolio/price-trends": {
+      "get": {
+        "description": "Day, month and year change of each holding with a sparkline.",
+        "operationId": "price_trends_portfolio_price_trends_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Price Trends Portfolio Price Trends Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Price Trends",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/profile": {
       "get": {
         "operationId": "get_profile_portfolio_profile_get",
@@ -7976,6 +8558,163 @@
         ]
       }
     },
+    "/portfolio/quotes": {
+      "get": {
+        "description": "The same for a comma-separated list of tickers, used by the watchlist.",
+        "operationId": "quotes_portfolio_quotes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbols",
+            "required": true,
+            "schema": {
+              "title": "Symbols",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Quotes Portfolio Quotes Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quotes",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/rebalance-plan": {
+      "get": {
+        "description": "Current weights and the saved targets.",
+        "operationId": "rebalance_state_portfolio_rebalance_plan_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rebalance State Portfolio Rebalance Plan Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebalance State",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "post": {
+        "description": "Whole-share trades that move the account toward the targets. Never sent to IBKR.",
+        "operationId": "rebalance_plan_portfolio_rebalance_plan_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rebalance Plan Portfolio Rebalance Plan Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebalance Plan",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/rebalance-proposal": {
       "get": {
         "operationId": "rebalance_proposal_portfolio_rebalance_proposal_get",
@@ -8023,6 +8762,67 @@
         ]
       }
     },
+    "/portfolio/rebalance-targets": {
+      "put": {
+        "operationId": "save_targets_portfolio_rebalance_targets_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Targets Portfolio Rebalance Targets Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Targets",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/reconciliation": {
       "get": {
         "operationId": "reconciliation_portfolio_reconciliation_get",
@@ -8065,6 +8865,70 @@
           }
         },
         "summary": "Reconciliation",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/report.html": {
+      "get": {
+        "description": "The one-page report as a file. Without amounts it is safe to share.",
+        "operationId": "download_report_portfolio_report_html_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hide_amounts",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Hide Amounts",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "default": "SPY",
+              "title": "Benchmark",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Report",
         "tags": [
           "portfolio"
         ]
@@ -8200,6 +9064,83 @@
           }
         },
         "summary": "Score Calibration",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/security": {
+      "get": {
+        "description": "Price history with the user's own trades, dividends, fundamentals, news and note.",
+        "operationId": "security_portfolio_security_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "con_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Con Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Security Portfolio Security Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Security",
         "tags": [
           "portfolio"
         ]
@@ -8465,6 +9406,110 @@
           }
         },
         "summary": "Tax Reconciliation",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/tax-report": {
+      "get": {
+        "description": "Realized gains by year, open lots and harvestable losses. Tax rules apply per account.",
+        "operationId": "tax_report_portfolio_tax_report_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Tax Report Portfolio Tax Report Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tax Report",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/trades": {
+      "get": {
+        "description": "Closed trades with win rate and profit factor, plus the transaction ledger.",
+        "operationId": "trade_report_portfolio_trades_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Trade Report Portfolio Trades Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trade Report",
         "tags": [
           "portfolio"
         ]
@@ -9040,6 +10085,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Candidate Research Candidates  Candidate Id  Get",
                   "type": "object"
                 }
@@ -9090,6 +10136,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Research Catalysts Research Catalysts Get",
                   "type": "object"
                 }
@@ -9140,6 +10187,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Research Change Feed Research Change Feed Get",
                   "type": "object"
                 }
@@ -9182,6 +10230,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Compare Research Compare Post",
                   "type": "object"
                 }
@@ -9241,6 +10290,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Research Notes Research Notes Get",
                   "type": "object"
                 }
@@ -9281,6 +10331,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Research Note Research Notes Post",
                   "type": "object"
                 }
@@ -9324,6 +10375,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Research Note Research Notes  Note Id  Get",
                   "type": "object"
                 }
@@ -9364,6 +10416,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": true,
                 "title": "Body",
                 "type": "object"
               }
@@ -9376,6 +10429,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Research Note Research Notes  Note Id  Patch",
                   "type": "object"
                 }
@@ -9426,6 +10480,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Research Queue Research Queue Get",
                   "type": "object"
                 }
@@ -9469,6 +10524,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Screens Screeners Get",
                   "type": "object"
                 }
@@ -9520,6 +10576,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Screen Screeners Post",
                   "type": "object"
                 }
@@ -9583,6 +10640,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Promote Result Screeners Results  Result Id  Promote Post",
                   "type": "object"
                 }
@@ -9626,6 +10684,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Run Endpoint Screeners Runs  Run Id  Get",
                   "type": "object"
                 }
@@ -9688,6 +10747,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Screen Screeners  Screen Id  Patch",
                   "type": "object"
                 }
@@ -9740,6 +10800,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Run Screen Endpoint Screeners  Screen Id  Run Post",
                   "type": "object"
                 }
@@ -10443,6 +11504,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response List Plans Trade Plans Get",
                   "type": "object"
                 }
@@ -10483,6 +11545,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Create Plan Trade Plans Post",
                   "type": "object"
                 }
@@ -10526,6 +11589,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Get Plan Trade Plans  Plan Id  Get",
                   "type": "object"
                 }
@@ -10577,6 +11641,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Update Plan Trade Plans  Plan Id  Patch",
                   "type": "object"
                 }
@@ -10621,6 +11686,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Approve Plan Trade Plans  Plan Id  Approve Post",
                   "type": "object"
                 }
@@ -10664,6 +11730,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Defer Plan Trade Plans  Plan Id  Defer Post",
                   "type": "object"
                 }
@@ -10708,6 +11775,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Evaluate Plan Trade Plans  Plan Id  Evaluate Post",
                   "type": "object"
                 }
@@ -10752,6 +11820,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Match Execution Trade Plans  Plan Id  Match Execution Post",
                   "type": "object"
                 }
@@ -10795,6 +11864,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Reject Plan Trade Plans  Plan Id  Reject Post",
                   "type": "object"
                 }
@@ -10827,6 +11897,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": true,
                   "title": "Response Version Info Version Get",
                   "type": "object"
                 }

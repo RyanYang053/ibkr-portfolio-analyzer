@@ -32,12 +32,6 @@ CLAIM_SCAN_ALLOWLIST: frozenset[str] = frozenset(
     {
         "app/core/product_scope.py",
         "tests/test_product_claims.py",
-        "../../docs/PRODUCT_SCOPE.md",
-        "../../docs/compliance-boundaries.md",
-        "../../docs/no-trading-policy.md",
-        "../../web/components/Disclaimer.tsx",
-        "../../web/components/attribution/MethodologyDisclosure.tsx",
-        "../../web/components/risk/MarginCard.tsx",
     }
 )
 

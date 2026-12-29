@@ -7,7 +7,8 @@ from datetime import date, timedelta
 from typing import Any, Optional
 
 from app.schemas.domain import AccountSummary, Position
-from app.services.market_data.mock_provider import MockMarketDataProvider
+from app.services.market_data.provider import MarketDataProvider
+from app.services.market_data.symbols import position_market_symbol
 
 
 def get_underlying_symbol(symbol: str) -> str:
@@ -16,7 +17,7 @@ def get_underlying_symbol(symbol: str) -> str:
 
 
 def fetch_symbol_history_safe(
-    provider: MockMarketDataProvider,
+    provider: MarketDataProvider,
     symbol: str,
     start_date: date,
     end_date: date,
@@ -52,7 +53,7 @@ def reconstruct_portfolio_history(
     errors from ``quantity * price``. Derivatives are excluded because an underlying
     price ratio is not a valid historical option valuation model.
     """
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     end_date = date.today()
     start_date = end_date - timedelta(days=400)
 
@@ -91,7 +92,7 @@ def reconstruct_portfolio_history(
             position.symbol: executor.submit(
                 fetch_symbol_history_safe,
                 provider,
-                position.symbol,
+                position_market_symbol(position),
                 start_date,
                 end_date,
             )

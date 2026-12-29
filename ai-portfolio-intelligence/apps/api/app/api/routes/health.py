@@ -10,10 +10,11 @@ from fastapi import APIRouter, HTTPException
 
 from app.core.config import settings
 from app.services.broker.flex_query import flex_activity_query_configured
+from app.version import __version__
 
 router = APIRouter(tags=["health"])
 _APP_START_MONOTONIC = time.monotonic()
-_APP_VERSION = "0.1.0"
+_APP_VERSION = __version__
 
 
 def _safe_detail(code: str) -> str:

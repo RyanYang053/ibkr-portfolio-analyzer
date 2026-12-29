@@ -1,0 +1,19 @@
+# docker compose up          your own portfolio; the start link is printed in the log
+# docker compose run --rm --service-ports app --demo      the fictional portfolio
+services:
+  app:
+    build: .
+    image: ghcr.io/ryanyang053/ibkr-portfolio-analyzer
+    ports:
+      # Only this computer can reach it. Keep the 127.0.0.1.
+      - "127.0.0.1:8321:8321"
+    volumes:
+      - data:/data
+    environment:
+      # A container has no keychain, so the optional Flex token comes from your shell or an .env file.
+      IBKR_FLEX_TOKEN: ${IBKR_FLEX_TOKEN:-}
+      IBKR_FLEX_QUERY_ID: ${IBKR_FLEX_QUERY_ID:-}
+    restart: unless-stopped
+
+volumes:
+  data:

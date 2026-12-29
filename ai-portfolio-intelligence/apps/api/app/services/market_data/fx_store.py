@@ -10,9 +10,10 @@ from threading import Lock
 from typing import Optional, Protocol
 
 from app.core.config import settings
+from app.core.paths import writable_data_dir
 from app.services.market_data.http_client import request_with_retry
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 FX_STORE_FILE = os.path.join(DATA_DIR, "historical_fx_rates.json")
 MAX_FX_STALENESS_DAYS = 7
 _FILE_LOCK = Lock()
@@ -24,7 +25,7 @@ class CurrentFxResolver(Protocol):
 
 
 class HistoricalFxResolver(Protocol):
-    def __call__(self, from_currency: str, to_currency: str, as_of: date) -> float: ...
+    def __call__(self, from_currency: str, to_currency: str, as_of: date, /) -> float: ...
 
 
 @dataclass(frozen=True)
@@ -133,6 +134,36 @@ def _merge_series_into_store(pair: str, series: dict[str, float]) -> None:
     _MEMORY_CACHE[pair] = store[pair]
 
 
+def merge_rate_series(pair: str, series: dict[str, float]) -> None:
+    """Store dated rates supplied by the broker (``pair`` is ``FROM_TO``)."""
+    _merge_series_into_store(pair, series)
+
+
+def ensure_rate_range(from_curr: str, to_curr: str, start: date, end: date) -> None:
+    """Load a whole date range with one request instead of one per missing day."""
+    pair = _pair_key(from_curr, to_curr)
+    inverse = _pair_key(to_curr, from_curr)
+    if from_curr.upper() == to_curr.upper() or _demo_rates_enabled():
+        return
+    if pair not in _MEMORY_CACHE and inverse not in _MEMORY_CACHE:
+        _MEMORY_CACHE.update(_load_store())
+    day = start
+    while day <= end:
+        if (
+            _lookup_rate(_MEMORY_CACHE.get(pair, {}), day) is None
+            and _lookup_rate(_MEMORY_CACHE.get(inverse, {}), day) is None
+        ):
+            _merge_series_into_store(
+                pair, _fetch_yahoo_fx_series(from_curr, to_curr, start - timedelta(days=MAX_FX_STALENESS_DAYS), end)
+            )
+            return
+        day += timedelta(days=1)
+
+
+def _demo_rates_enabled() -> bool:
+    return settings.broker_mode == "mock_ibkr_readonly"
+
+
 def _lookup_rate(
     series: dict[str, float],
     as_of: date,
@@ -165,6 +196,19 @@ def lookup_rate_with_metadata(from_curr: str, to_curr: str, as_of: date) -> Hist
             datetime.now(timezone.utc),
             "identity",
             0,
+        )
+
+    if _demo_rates_enabled():
+        from app.services.demo.market import demo_fx_rate
+
+        return HistoricalFxQuote(
+            from_currency=native,
+            to_currency=reporting,
+            rate=demo_fx_rate(native, reporting, as_of),
+            effective_date=as_of,
+            observed_at=datetime.now(timezone.utc),
+            source="demo_fx",
+            staleness_days=0,
         )
 
     if settings.persistence_backend == "postgres":
@@ -263,9 +307,4 @@ def get_historical_exchange_rate(from_curr: str, to_curr: str, as_of: date) -> f
 
 
 def make_transaction_fx_resolver() -> HistoricalFxResolver:
-    def resolver(from_curr: str, to_curr: str, trade_date: date | None = None) -> float:
-        if trade_date is None:
-            raise ValueError("Dated FX resolver requires trade_date for historical conversion")
-        return get_historical_exchange_rate(from_curr, to_curr, trade_date)
-
-    return resolver
+    return get_historical_exchange_rate

@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from fastapi import HTTPException
 
+from app.core.config import settings
 from app.schemas.domain import AccountSummary, Position
 
 FxResolver = Callable[[str, str], float]
@@ -58,7 +59,7 @@ def validate_portfolio_snapshot(
     *,
     fx_resolver: FxResolver | None = None,
     now: datetime | None = None,
-    stale_after_seconds: int = 120,
+    stale_after_seconds: int | None = None,
 ) -> dict[str, Any]:
     """Validate a broker snapshot before it is used for analytics.
 
@@ -75,6 +76,9 @@ def validate_portfolio_snapshot(
         fx_resolver = get_exchange_rate
 
     now = now or datetime.now(timezone.utc)
+    if stale_after_seconds is None:
+        # A statement is struck at the previous close, so it stays current over a weekend.
+        stale_after_seconds = 4 * 24 * 3600 if settings.broker_mode == "flex_readonly" else 120
     issues: list[dict[str, Any]] = []
 
     numeric_summary_fields = (
@@ -88,7 +92,7 @@ def validate_portfolio_snapshot(
     )
     for field in numeric_summary_fields:
         value = getattr(summary, field)
-        if not _finite(value):
+        if value is not None and not _finite(value):
             issues.append(_issue("error", "NON_FINITE_SUMMARY_VALUE", f"{field} is not finite", field=field, value=value))
 
     if summary.net_liquidation <= 0:

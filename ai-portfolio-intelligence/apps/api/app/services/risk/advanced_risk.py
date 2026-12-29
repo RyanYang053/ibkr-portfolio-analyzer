@@ -86,7 +86,11 @@ def _actual_account_returns(
     summary: Any,
     history: list[PortfolioPnLSnapshot],
 ) -> tuple[list[float], list[str], str, dict[str, float]]:
-    ordered = _latest_daily_snapshots(history)
+    from app.services.portfolio.ledger_coverage import history_within_ledger, load_ledger_coverage
+
+    account_id = str(getattr(summary, "account_id", "") or "default")
+    coverage = load_ledger_coverage(account_id)
+    ordered = history_within_ledger(_latest_daily_snapshots(history), coverage)
     if len(ordered) < 2:
         return [], [item.date for item in ordered], "insufficient_history", {}
 
@@ -97,19 +101,14 @@ def _actual_account_returns(
     from app.services.market_data.fx_store import make_transaction_fx_resolver
 
     fx_resolver = make_transaction_fx_resolver()
-    account_id = str(getattr(summary, "account_id", "") or "default")
-    if account_id == "all":
-        return [], dates, "consolidated_scope_unavailable", {}
     from app.services.portfolio.ledger_coverage import (
         external_cash_flows_for_interval,
         ledger_covers_period,
-        load_ledger_coverage,
     )
     from app.services.portfolio.transaction_store import get_transactions
 
     period_start = date.fromisoformat(ordered[0].date)
     period_end = date.fromisoformat(ordered[-1].date)
-    coverage = load_ledger_coverage(account_id)
     if not ledger_covers_period(coverage, period_start, period_end):
         if coverage and coverage.execution_only:
             status = "partial_execution_only"
@@ -155,11 +154,11 @@ def _benchmark_returns_for_dates(
         return [], "missing"
 
     from app.services.market_data.exchange_calendar import normalize_period_return, trading_sessions_between
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
     start = date.fromisoformat(dates[0]) - timedelta(days=MAX_BENCHMARK_STALENESS_DAYS)
     end = date.fromisoformat(dates[-1])
-    rows = MockMarketDataProvider(allow_mock=allow_mock).get_historical_prices(
+    rows = MarketDataProvider(allow_mock=allow_mock).get_historical_prices(
         symbol,
         start,
         end,
@@ -403,8 +402,7 @@ def _option_stress_loss(
         contract = require_contract(position.con_id)
         spot = underlying_spot if underlying_spot and underlying_spot > 0 else None
         if spot is None:
-            resolved, _source = _resolve_underlying_spot(position, positions)
-            spot = resolved
+            spot, _source = _resolve_underlying_spot(position, positions)
 
         resolved_iv = implied_volatility if implied_volatility > 0 else None
         resolved_rf = risk_free_rate if risk_free_rate > 0 else None
@@ -538,10 +536,10 @@ def _stress_tests(positions: list[Position], summary: Any, total_value: float) -
 
     reporting_currency = str(getattr(summary, "base_currency", "USD") or "USD")
     scenarios = [
-        ("Illustrative pandemic-style equity shock", "Broad equities -30%; speculative assets -45%.", -30.0, -45.0, -90.0),
-        ("Illustrative inflation and rate shock", "Broad equities -20%; technology -33%; speculative assets -55%.", -20.0, -55.0, -75.0),
-        ("Illustrative technology valuation shock", "Technology -75%; broad equities -50%; speculative assets -85%.", -50.0, -85.0, -95.0),
-        ("Illustrative systemic credit shock", "Broad equities -45%; speculative assets -65%.", -45.0, -65.0, -85.0),
+        ("Pandemic-style equity shock", "Broad equities -30%; speculative assets -45%.", -30.0, -45.0, -90.0),
+        ("Inflation and rate shock", "Broad equities -20%; technology -33%; speculative assets -55%.", -20.0, -55.0, -75.0),
+        ("Technology valuation shock", "Technology -75%; broad equities -50%; speculative assets -85%.", -50.0, -85.0, -95.0),
+        ("Systemic credit shock", "Broad equities -45%; speculative assets -65%.", -45.0, -65.0, -85.0),
     ]
     results: list[StressScenario] = []
     excluded: list[str] = []
@@ -583,7 +581,7 @@ def _stress_tests(positions: list[Position], summary: Any, total_value: float) -
         results.append(
             StressScenario(
                 name=name,
-                description=description + " Assumption-based scenario, not a forecast or historical replay.",
+                description=description + "",
                 portfolio_change_pct=round(portfolio_change, 2),
                 estimated_loss=round(abs(shock_value), 2),
                 risk_level=severity,
@@ -602,58 +600,41 @@ def _ewma_volatility(returns: list[float], decay: float = 0.94) -> float | None:
 
 
 def _drawdown_analytics(returns: list[float]) -> dict[str, float | int | None]:
-    if not returns:
-        return {
-            "max_drawdown_duration_days": None,
-            "recovery_duration_days": None,
-            "calmar_ratio": None,
-            "ulcer_index": None,
-        }
-    wealth = 1.0
-    peak = 1.0
-    drawdowns: list[float] = []
-    max_depth = 0.0
-    current_depth = 0.0
-    duration = 0
-    max_duration = 0
-    recovery_duration = 0
-    in_recovery = False
-    for value in returns:
-        if value <= -1.0 or not math.isfinite(value):
-            return {
-                "max_drawdown_duration_days": None,
-                "recovery_duration_days": None,
-                "calmar_ratio": None,
-                "ulcer_index": None,
-            }
-        wealth *= 1.0 + value
-        if wealth >= peak:
-            if in_recovery:
-                recovery_duration = max(recovery_duration, duration)
-            peak = wealth
-            current_depth = 0.0
-            duration = 0
-            in_recovery = False
-        else:
-            current_depth = max(current_depth, (peak - wealth) / peak)
-            duration += 1
-            in_recovery = True
-        max_depth = max(max_depth, current_depth)
-        max_duration = max(max_duration, duration)
-        drawdowns.append(current_depth)
-    compounded = 1.0
-    for value in returns:
-        compounded *= 1.0 + value
-    annualized_return = compounded ** (TRADING_DAYS / len(returns)) - 1.0 if len(returns) else 0.0
-    calmar = None
-    if max_depth > 0:
-        calmar = annualized_return / max_depth
-    ulcer = math.sqrt(fmean([value * value for value in drawdowns])) if drawdowns else None
+    """Depth, length and recovery of drawdowns on the compounded return series.
+
+    ``max_drawdown_duration_days`` is the longest stretch below a previous peak.
+    ``recovery_duration_days`` runs from the bottom of the deepest drawdown to the session
+    that regained the peak, and is None while that drawdown is still open.
+    """
+    empty: dict[str, float | int | None] = {
+        "max_drawdown_duration_days": None,
+        "recovery_duration_days": None,
+        "calmar_ratio": None,
+        "ulcer_index": None,
+    }
+    if not returns or any(value <= -1.0 or not math.isfinite(value) for value in returns):
+        return empty
+
+    drawdowns = em.drawdown_series(returns)
+    longest = current = 0
+    for depth in drawdowns:
+        current = current + 1 if depth > 0 else 0
+        longest = max(longest, current)
+    deepest = max(drawdowns)
+    recovery: int | None = None
+    if deepest > 0:
+        bottom = drawdowns.index(deepest)
+        regained = next((index for index in range(bottom + 1, len(drawdowns)) if drawdowns[index] == 0), None)
+        recovery = regained - bottom if regained is not None else None
+
+    growth = math.prod(1.0 + value for value in returns)
+    annualized_return = growth ** (TRADING_DAYS / len(returns)) - 1.0
     return {
-        "max_drawdown_duration_days": max_duration,
-        "recovery_duration_days": recovery_duration or None,
-        "calmar_ratio": calmar,
-        "ulcer_index": ulcer,
+        "max_drawdown_duration_days": longest,
+        "recovery_duration_days": recovery,
+        "calmar_ratio": annualized_return / deepest if deepest > 0 else None,
+        # Martin & McCann: root mean square of each day's own drawdown.
+        "ulcer_index": math.sqrt(fmean([value * value for value in drawdowns])),
     }
 
 
@@ -679,29 +660,28 @@ def _risk_contribution(weights: dict[str, float], covariance: list[list[float]],
     return marginal, component
 
 
-def _filtered_historical_simulation(returns: list[float], total_value: float, decay: float = 0.94) -> tuple[float | None, float | None]:
+def _filtered_historical_simulation(
+    returns: list[float], total_value: float, decay: float = 0.94
+) -> tuple[float | None, float | None]:
+    """One-day 95% VaR and ES by filtered historical simulation.
+
+    Each past return is divided by the volatility forecast for its own day and multiplied
+    by today's forecast (Barone-Adesi et al.; Hull & White), so a calm past does not hide a
+    turbulent present. Volatility is the RiskMetrics EWMA, seeded with the sample variance.
+    """
     if len(returns) < MIN_HISTORICAL_VAR_RETURNS:
         return None, None
-    weights = [decay ** (len(returns) - index - 1) for index in range(len(returns))]
-    weight_sum = sum(weights)
-    weighted_losses = sorted(
-        (-value, weights[index] / weight_sum)
-        for index, value in enumerate(returns)
-    )
-    cumulative = 0.0
-    var_loss = 0.0
-    for loss, weight in weighted_losses:
-        cumulative += weight
-        if cumulative >= 0.95:
-            var_loss = loss
-            break
-    tail = [(loss, weight) for loss, weight in weighted_losses if loss >= var_loss]
-    tail_weight_sum = sum(weight for _, weight in tail)
-    if tail_weight_sum > 0:
-        es_loss = sum(loss * weight for loss, weight in tail) / tail_weight_sum
-    else:
-        es_loss = var_loss
-    return total_value * max(var_loss, 0.0), total_value * max(es_loss, 0.0)
+    variance = fmean([value * value for value in returns])
+    if variance <= 0:
+        return 0.0, 0.0
+    standardized: list[float] = []
+    for value in returns:
+        standardized.append(value / math.sqrt(variance))
+        variance = decay * variance + (1.0 - decay) * value * value
+    forecast = math.sqrt(variance)
+    losses = sorted(-value * forecast for value in standardized)
+    index = max(0, math.ceil(0.95 * len(losses)) - 1)
+    return total_value * max(losses[index], 0.0), total_value * max(fmean(losses[index:]), 0.0)
 
 
 def calculate_advanced_risk_metrics(
@@ -761,7 +741,7 @@ def calculate_advanced_risk_metrics(
     heuristic_style_classification = factor_exposures
     measured_exposures: dict[str, float] = {}
     factor_quality = "heuristic_current_exposure"
-    factor_metadata: dict[str, str] = {}
+    factor_metadata: dict[str, Any] = {}
     factor_diagnostics: dict[str, object] = {}
     if enough_history and account_returns_by_date:
         from app.services.risk.factor_model import compute_measured_factor_exposures
@@ -772,7 +752,7 @@ def calculate_advanced_risk_metrics(
             end_date=end_date,
             allow_mock=allow_mock,
         )
-        factor_diagnostics = factor_metadata.get("diagnostics", {}) if isinstance(factor_metadata, dict) else {}
+        factor_diagnostics = factor_metadata.get("diagnostics") or {}
     factor_model_status = factor_quality
     reported_factor_exposures = measured_exposures if measured_exposures else {}
     stress_tests, stress_excluded = _stress_tests(positions, summary, total_value)
@@ -800,9 +780,12 @@ def calculate_advanced_risk_metrics(
         if symbols and asset_returns:
             from app.services.portfolio_construction.optimizer import _covariance_matrix
 
-            _, covariance = _covariance_matrix(asset_returns)
+            # The matrix comes back in its own order, which the weights below must follow.
+            symbols, covariance = _covariance_matrix(asset_returns)
+            symbols = [str(symbol) for symbol in symbols]
             if covariance:
-                weights = {}
+                # Signed: a short that moves against the rest of the portfolio lowers its risk.
+                weights: dict[str, float] = {}
                 modeled_value = 0.0
                 for position in positions:
                     if position.symbol not in symbols:
@@ -812,7 +795,7 @@ def calculate_advanced_risk_metrics(
                         from app.services.broker.ibkr_readonly import get_exchange_rate
 
                         rate = get_exchange_rate(position.currency, summary.base_currency)
-                    weights[position.symbol] = abs(position.market_value * rate)
+                    weights[position.symbol] = weights.get(position.symbol, 0.0) + position.market_value * rate
                     modeled_value += abs(position.market_value * rate)
                 if modeled_value > 0:
                     normalized = {symbol: weights.get(symbol, 0.0) / modeled_value for symbol in symbols}
@@ -893,8 +876,9 @@ def calculate_advanced_risk_metrics(
             "It is withheld when the activity ledger does not cover the full snapshot period."
         ),
         "volatility_var": (
-            f"Annualized sample volatility, parametric normal 95% VaR/ES, and historical-simulation 95% VaR "
-            f"require at least {MIN_RISK_RETURNS} cash-flow-adjusted returns."
+            f"Annualized sample volatility and parametric normal 95% VaR/ES require at least {MIN_RISK_RETURNS} "
+            f"cash-flow-adjusted returns; historical and filtered historical simulation require "
+            f"{MIN_HISTORICAL_VAR_RETURNS}. The filtered variant rescales past returns to current EWMA volatility."
         ),
         "beta_correlation": (
             "Portfolio beta uses actual cash-flow-adjusted account returns aligned as-of to benchmark total returns. "
@@ -920,7 +904,7 @@ def calculate_advanced_risk_metrics(
             "risk (95%) is the average of the worst 5% of drawdowns."
         ),
         "capture_ratios": (
-            "Up/down capture compound portfolio vs SPY returns over benchmark up/down sessions; batting average "
+            "Up/down capture is the ratio of geometric mean daily returns on benchmark up/down sessions; batting average "
             "is the fraction of aligned sessions where the account outperformed SPY. Require aligned benchmark history."
         ),
     }
@@ -928,6 +912,14 @@ def calculate_advanced_risk_metrics(
     def rounded(name: str, digits: int = 2):
         value = metrics.get(name)
         return round(float(value), digits) if value is not None and math.isfinite(float(value)) else None
+
+    def scaled_drawdown(name: str, scale: float = 1.0) -> float | None:
+        value = drawdown_stats.get(name)
+        return round(float(value) * scale, 2) if value is not None else None
+
+    def whole_days(name: str) -> int | None:
+        value = drawdown_stats.get(name)
+        return int(value) if value is not None else None
 
     return AdvancedRiskMetrics(
         max_drawdown=rounded("max_drawdown"),
@@ -955,18 +947,10 @@ def calculate_advanced_risk_metrics(
         down_capture=rounded("down_capture"),
         up_down_capture=rounded("up_down_capture"),
         batting_average=rounded("batting_average", 4),
-        calmar_ratio=(
-            round(float(drawdown_stats["calmar_ratio"]), 2)
-            if drawdown_stats.get("calmar_ratio") is not None
-            else None
-        ),
-        ulcer_index=(
-            round(float(drawdown_stats["ulcer_index"]) * 100.0, 2)
-            if drawdown_stats.get("ulcer_index") is not None
-            else None
-        ),
-        max_drawdown_duration_days=drawdown_stats.get("max_drawdown_duration_days"),
-        recovery_duration_days=drawdown_stats.get("recovery_duration_days"),
+        calmar_ratio=scaled_drawdown("calmar_ratio"),
+        ulcer_index=scaled_drawdown("ulcer_index", 100.0),
+        max_drawdown_duration_days=whole_days("max_drawdown_duration_days"),
+        recovery_duration_days=whole_days("recovery_duration_days"),
         risk_contribution={key: round(value * 100.0, 2) for key, value in risk_contribution.items()},
         risk_contribution_pct=risk_contribution_pct,
         contribution_to_variance_percent=risk_contribution_pct,

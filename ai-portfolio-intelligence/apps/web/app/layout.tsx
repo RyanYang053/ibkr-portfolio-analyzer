@@ -1,28 +1,34 @@
-import type { Metadata } from "next";
-import { Nav } from "@/components/Nav";
-import { FloatingChatbot } from "@/components/FloatingChatbot";
-import { UpdateChecker } from "@/components/UpdateChecker";
-import { DesktopLogBridge } from "@/components/DesktopLogBridge";
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+
+import { Shell } from "@/components/shell/Shell";
+import { THEME_SCRIPT } from "@/lib/theme-script";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Portfolio Intelligence",
-  description: "Read-only portfolio research and decision-support system"
+  title: { default: "Portfolio Analyzer", template: "%s · Portfolio Analyzer" },
+  description: "Performance, risk, income and taxes for your Interactive Brokers account, calculated on your own computer.",
+  icons: { icon: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/icon.svg` },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f8f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1110" },
+  ],
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
-        <div className="grid min-h-screen lg:grid-cols-[260px_1fr]">
-          <Nav />
-          <main className="px-4 py-5 lg:px-8">
-            {children}
-            <FloatingChatbot />
-          </main>
-        </div>
-        <DesktopLogBridge />
-        <UpdateChecker />
+        <Shell>{children}</Shell>
       </body>
     </html>
   );

@@ -18,6 +18,13 @@ _FILE_LOCK = Lock()
 _SQLITE_TABLE_READY = False
 
 
+def _encode(value: Any) -> Any:
+    """Store dates and models the way the API returns them."""
+    from fastapi.encoders import jsonable_encoder
+
+    return jsonable_encoder(value)
+
+
 class StateStoreError(RuntimeError):
     pass
 
@@ -99,7 +106,7 @@ class JsonStateStore(StateStore):
             )
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                    json.dump(payload, handle, indent=2)
+                    json.dump(payload, handle, indent=2, default=_encode)
                     handle.flush()
                     os.fsync(handle.fileno())
                 os.replace(temporary_path, path)
@@ -147,32 +154,26 @@ class SqlStateStore(StateStore):
                 ) from exc
 
     def write_json(self, namespace: str, record_key: str, payload: Any) -> None:
+        from sqlalchemy.dialects import postgresql, sqlite
+
         from app.db.session import SessionLocal
         from app.models.professional_state import ProfessionalStateRecord
 
         now = datetime.now(timezone.utc)
-        payload_text = json.dumps(payload)
+        payload_text = json.dumps(payload, default=_encode)
+        values = {
+            "namespace": namespace, "record_key": record_key, "payload_json": payload_text, "updated_at": now,
+        }
+        # One statement, because two requests may write the same new key at the same moment.
         with SessionLocal() as session:
-            row = (
-                session.query(ProfessionalStateRecord)
-                .filter(
-                    ProfessionalStateRecord.namespace == namespace,
-                    ProfessionalStateRecord.record_key == record_key,
+            insert = postgresql.insert if session.get_bind().dialect.name == "postgresql" else sqlite.insert
+            statement = insert(ProfessionalStateRecord).values(**values)
+            session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["namespace", "record_key"],
+                    set_={"payload_json": payload_text, "updated_at": now},
                 )
-                .one_or_none()
             )
-            if row is None:
-                session.add(
-                    ProfessionalStateRecord(
-                        namespace=namespace,
-                        record_key=record_key,
-                        payload_json=payload_text,
-                        updated_at=now,
-                    )
-                )
-            else:
-                row.payload_json = payload_text
-                row.updated_at = now
             session.commit()
 
     def delete(self, namespace: str, record_key: str) -> None:
@@ -214,7 +215,7 @@ def ensure_sql_state_table() -> None:
         from app.db.session import engine
         from app.models.professional_state import ProfessionalStateRecord
 
-        ProfessionalStateRecord.__table__.create(bind=engine, checkfirst=True)
+        ProfessionalStateRecord.metadata.create_all(bind=engine, tables=[ProfessionalStateRecord.metadata.tables[ProfessionalStateRecord.__tablename__]])
         _SQLITE_TABLE_READY = True
     except SQLAlchemyError:
         # Table may already exist via Alembic; reads/writes will surface real errors.

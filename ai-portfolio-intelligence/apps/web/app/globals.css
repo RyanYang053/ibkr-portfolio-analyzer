@@ -2,18 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Colours are RGB channels so utilities can add opacity. The chart colours were checked for
+   colour-blind separation and contrast on both surfaces. */
 :root {
   color-scheme: light;
-  background: #fbfcfa;
+  --page: 246 248 247;
+  --card: 255 255 255;
+  --sunken: 240 244 242;
+  --ink: 22 32 30;
+  --muted: 92 105 102;
+  --line: 224 231 229;
+  --axis: 188 199 196;
+  --accent: 13 148 136;
+  --button: 11 115 105;
+  --on-accent: 255 255 255;
+  --link: 11 115 105;
+  --context: 138 150 147;
+  --second: 232 102 42;
+  --third: 106 76 226;
+  --green: 11 122 75;
+  --red: 194 51 47;
+  --warn: 150 88 4;
+  --gain-pole: 12 159 134;
+  --loss-pole: 220 60 61;
+  --up: var(--green);
+  --down: var(--red);
+  --pos: var(--gain-pole);
+  --neg: var(--loss-pole);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: 12 17 16;
+  --card: 20 26 25;
+  --sunken: 29 37 35;
+  --ink: 232 238 236;
+  --muted: 152 165 162;
+  --line: 38 48 46;
+  --axis: 67 80 77;
+  --accent: 38 166 154;
+  --button: 38 166 154;
+  --on-accent: 6 20 18;
+  --link: 94 204 192;
+  --context: 117 130 127;
+  --second: 231 102 36;
+  --third: 152 135 239;
+  --green: 76 195 138;
+  --red: 240 122 114;
+  --warn: 240 180 72;
+}
+/* Mainland Chinese convention: red means up. */
+:root[data-gain="red"] {
+  --up: var(--red);
+  --down: var(--green);
+  --pos: var(--loss-pole);
+  --neg: var(--gain-pole);
 }
 
-body {
-  margin: 0;
-  color: #18211f;
-  background: #fbfcfa;
+html { -webkit-text-size-adjust: 100%; }
+body { @apply bg-page text-ink antialiased; font-size: 15px; line-height: 1.5; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
+
+@layer components {
+  .card { @apply rounded-xl border border-line bg-card; }
+  .field { @apply w-full rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none; }
+  .num { font-variant-numeric: tabular-nums; }
+  .prose-answer h3 { @apply mb-1 mt-4 font-semibold first:mt-0; }
+  .prose-answer p { @apply my-2 first:mt-0 last:mb-0; }
+  .prose-answer ul, .prose-answer ol { @apply my-2 list-disc space-y-1 pl-5; }
+  .prose-answer ol { @apply list-decimal; }
+  .prose-answer code { @apply rounded bg-sunken px-1 py-0.5 text-[.9em]; }
 }
 
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
+@keyframes pulse-soft { 50% { opacity: 0.45; } }
+.skeleton { @apply rounded-lg bg-sunken; animation: pulse-soft 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
+@media print {
+  .no-print { display: none !important; }
+  .card { break-inside: avoid; }
 }

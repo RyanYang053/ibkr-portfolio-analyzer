@@ -111,7 +111,6 @@ def test_strategy_eligibility_other_rules():
     assert "requires options multi-leg/margin approval" in reason
 
 def test_options_strategy_route_success(monkeypatch):
-    monkeypatch.setattr(settings, "allow_mock_options_strategy", True)
     monkeypatch.setattr(settings, "broker_mode", "mock_ibkr_readonly")
     app.dependency_overrides[get_broker_adapter] = lambda: MockIBKRAdapter()
     client = TestClient(app)
@@ -142,7 +141,6 @@ def test_options_strategy_route_success(monkeypatch):
     app.dependency_overrides.clear()
 
 def test_options_strategy_mock_mode_flagged(monkeypatch):
-    monkeypatch.setattr(settings, "allow_mock_options_strategy", True)
     monkeypatch.setattr(settings, "broker_mode", "mock_ibkr_readonly")
     app.dependency_overrides[get_broker_adapter] = lambda: MockIBKRAdapter()
     client = TestClient(app)
@@ -156,7 +154,6 @@ def test_options_strategy_mock_mode_flagged(monkeypatch):
     app.dependency_overrides.clear()
 
 def test_options_strategy_no_order_language(monkeypatch):
-    monkeypatch.setattr(settings, "allow_mock_options_strategy", True)
     monkeypatch.setattr(settings, "broker_mode", "mock_ibkr_readonly")
     app.dependency_overrides[get_broker_adapter] = lambda: MockIBKRAdapter()
     client = TestClient(app)
@@ -181,12 +178,10 @@ def test_options_strategy_no_order_language(monkeypatch):
     app.dependency_overrides.clear()
 
 def test_options_data_unavailable_returns_safe_error(monkeypatch):
-    # Disable mock fallback and Gemini Client mock settings, representing a production environment
-    monkeypatch.setattr(settings, "allow_mock_options_strategy", False)
+    # No AI provider and no live quotes: nothing may be simulated
     monkeypatch.setattr(settings, "broker_mode", "ibkr_live")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr("app.services.ai.client.settings.gemini_api_key", None)
-    monkeypatch.setattr("app.services.ai.client._runtime_api_key", None)
     
     app.dependency_overrides[get_broker_adapter] = lambda: MockIBKRAdapter()
     client = TestClient(app)

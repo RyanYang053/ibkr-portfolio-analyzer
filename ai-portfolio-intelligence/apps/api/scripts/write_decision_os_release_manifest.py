@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 # Honest gate names — each must be supplied from a real CI step conclusion.
 REQUIRED_JOBS = (
     "api_pytest_suite",

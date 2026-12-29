@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from itertools import count
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 from app.core.config import settings
 from app.schemas.domain import AccountSummary, BrokerAccount, OpenOrderReadOnly, Position, Transaction
@@ -116,6 +116,18 @@ def get_exchange_rate_quote(from_curr: str, to_curr: str) -> FxQuote:
 
     pair = (from_curr.upper(), to_curr.upper())
     now = datetime.now(timezone.utc)
+    if settings.broker_mode == "mock_ibkr_readonly":
+        from app.services.demo.market import demo_fx_rate
+
+        rate = demo_fx_rate(pair[0], pair[1], now.date())
+        return FxQuote(rate=rate, source="demo_fx", observed_at=now, expires_at=now + timedelta(days=1))
+    if settings.broker_mode == "flex_readonly":
+        # Values must tie out to IBKR's statement, so use the rate it was struck at.
+        from app.services.broker.flex_store import statement_fx_quote
+
+        booked = statement_fx_quote(pair[0], pair[1])
+        if booked is not None:
+            return FxQuote(rate=booked, source="ibkr_flex", observed_at=now, expires_at=now + timedelta(days=1))
 
     with _fx_cache_lock:
         cached = _fx_cache.get(pair)
@@ -147,11 +159,11 @@ def get_exchange_rate_at_date(from_curr: str, to_curr: str, as_of: date) -> floa
 
 
 def _get_yahoo_market_price(symbol: str, exchange: str = "", currency: str = "USD") -> float:
-    yahoo_symbol = symbol.upper()
-    if currency.upper() == "CAD":
-        if not (yahoo_symbol.endswith(".TO") or yahoo_symbol.endswith(".V")):
-            yahoo_symbol = f"{yahoo_symbol}.TO"
     import httpx
+
+    from app.services.market_data.symbols import market_symbol, quote_unit
+
+    yahoo_symbol = market_symbol(symbol, currency, exchange)
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -166,7 +178,7 @@ def _get_yahoo_market_price(symbol: str, exchange: str = "", currency: str = "US
                     meta = result[0].get("meta", {})
                     price = meta.get("regularMarketPrice")
                     if price is not None:
-                        return float(price)
+                        return float(price) * quote_unit(meta.get("currency"))
     except Exception:
         pass
     return 0.0
@@ -349,7 +361,12 @@ class IBKRReadOnlyAdapter(BrokerAdapter):
             for idx, (item, symbol, sec_type, quantity, avg_cost, market_price, market_value, currency) in enumerate(positions_data):
                 contract = item.contract
                 from app.services.broker.securities import classify_security
-                sec_info = classify_security(symbol, sec_type)
+                sec_info = classify_security(
+                    symbol,
+                    sec_type,
+                    currency=currency,
+                    exchange=getattr(contract, "primaryExchange", "") or None,
+                )
                 multiplier = float(getattr(contract, "multiplier", 1) or 1)
 
                 if market_price > 0:
@@ -448,7 +465,7 @@ class IBKRReadOnlyAdapter(BrokerAdapter):
                     continue
                 side = str(getattr(execution, "side", "")).upper()
                 if side in {"BOT", "BUY"}:
-                    action = "buy"
+                    action: Literal["buy", "sell"] = "buy"
                 elif side in {"SLD", "SELL"}:
                     action = "sell"
                 else:
@@ -469,6 +486,7 @@ class IBKRReadOnlyAdapter(BrokerAdapter):
                         action=action,
                         quantity=quantity,
                         price=price,
+                        multiplier=multiplier,
                         commission=commission,
                         currency=currency,
                         source="ibkr_readonly",

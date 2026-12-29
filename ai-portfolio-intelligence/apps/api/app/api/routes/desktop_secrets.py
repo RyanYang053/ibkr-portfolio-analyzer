@@ -26,7 +26,11 @@ def _require_store():
     except RuntimeError as exc:
         raise HTTPException(
             status_code=503,
-            detail="OS keychain is unavailable on this machine",
+            detail={
+                "code": "KEYCHAIN_UNAVAILABLE",
+                "message": "This computer has no keychain the app can use, so the token was not saved.",
+                "next_step": "Set the environment variable IBKR_FLEX_TOKEN instead, or import the XML file.",
+            },
         ) from exc
 
 

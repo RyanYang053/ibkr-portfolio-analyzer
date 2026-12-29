@@ -1,20 +1,15 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import os
-import tempfile
-from datetime import date, datetime, timedelta, timezone
-from threading import Lock
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.core.paths import file_name_part, writable_data_dir
 from app.schemas.domain import AccountSummary, Position
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-HISTORY_FILE = os.path.join(DATA_DIR, "pnl_history.json")
-_FILE_LOCK = Lock()
+DATA_DIR = writable_data_dir()
 
 
 class PositionPnL(BaseModel):
@@ -25,6 +20,8 @@ class PositionPnL(BaseModel):
     quantity: float
     market_price: float
     market_value: float
+    # Value in the account's base currency; weights must not mix currencies.
+    base_market_value: float | None = None
     unrealized_pnl: float
     daily_pnl: float | None = None
     daily_pnl_percent: float | None = None
@@ -37,8 +34,8 @@ class PortfolioPnLSnapshot(BaseModel):
     timestamp: str
     net_liquidation: float
     cash: float
-    buying_power: float
-    margin_requirement: float
+    buying_power: float | None = None
+    margin_requirement: float | None = None
     # Compatibility fields: these are account-value changes, not cash-flow-adjusted
     # investment performance.
     daily_pnl: float
@@ -50,31 +47,14 @@ class PortfolioPnLSnapshot(BaseModel):
     data_quality: dict[str, str] = Field(default_factory=dict)
 
 
-def _history_path(account_id: Optional[str], is_demo: bool) -> str:
-    if is_demo:
-        return HISTORY_FILE
-    return os.path.join(DATA_DIR, f"pnl_history_{account_id or 'default'}.json")
+def _history_path(account_id: Optional[str]) -> str:
+    return os.path.join(DATA_DIR, f"pnl_history_{file_name_part(account_id or 'default')}.json")
 
 
 def _is_demo_mode() -> bool:
     from app.core.config import settings
 
     return settings.broker_mode == "mock_ibkr_readonly"
-
-
-def _atomic_write(path: str, payload: list[dict]) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with _FILE_LOCK:
-        fd, temporary_path = tempfile.mkstemp(prefix="pnl_history_", suffix=".tmp", dir=os.path.dirname(path))
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(payload, handle, indent=2)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary_path, path)
-        finally:
-            if os.path.exists(temporary_path):
-                os.unlink(temporary_path)
 
 
 def get_pnl_history(account_id: Optional[str] = None) -> list[PortfolioPnLSnapshot]:
@@ -84,36 +64,117 @@ def get_pnl_history(account_id: Optional[str] = None) -> list[PortfolioPnLSnapsh
     empty time series, because silent loss of history can invalidate risk metrics.
     """
 
-    is_demo = _is_demo_mode()
-    store_key = "demo" if is_demo else (account_id or "default")
-    history_file = _history_path(account_id, is_demo)
-    if is_demo and not os.path.exists(history_file):
-        _initialize_mock_history(history_file)
-
     from app.core.config import settings
     from app.db.legacy_bridge import read_json_with_legacy
+    from app.services.portfolio.consolidated import ALL_ACCOUNTS, consolidated_history
 
+    if account_id == ALL_ACCOUNTS:
+        combined = consolidated_history()
+        if combined:
+            return combined
+
+    is_demo = _is_demo_mode()
+    store_key = account_id or "default"
     raw: list[dict] | None = None
     if settings.persistence_backend == "postgres" and not is_demo:
         from app.db.pnl_snapshot_repo import read_pnl_snapshots
 
         raw = read_pnl_snapshots(store_key)
     else:
-        legacy = read_json_with_legacy("pnl_history", store_key, history_file if os.path.exists(history_file) else None, default=[])
-        raw = legacy if isinstance(legacy, list) else []
-    if not raw:
-        return []
-
-    try:
-        if not isinstance(raw, list):
+        history_file = _history_path(account_id)
+        stored = read_json_with_legacy(
+            "pnl_history", store_key, history_file if os.path.exists(history_file) else None, default=[]
+        )
+        if not isinstance(stored, list):
             raise RuntimeError(f"PnL history must contain a JSON array: {store_key}")
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"PnL history is unreadable: {store_key}") from exc
+        raw = stored
 
-    history = [PortfolioPnLSnapshot(**item) for item in raw]
-    if not is_demo:
+    history = [PortfolioPnLSnapshot(**item) for item in raw or []]
+    if is_demo:
+        from app.services.demo.accounts import demo_history
+
+        # The synthetic series is the base; anything recorded while exploring overrides its day.
+        by_date = {row.date: row for row in demo_history(account_id or "MOCK-001")}
+        by_date.update({row.date: row for row in history})
+        history = list(by_date.values())
+    else:
         history = [entry for entry in history if not entry.is_mock]
     return sorted(history, key=lambda item: (item.date, item.timestamp))
+
+
+def _write_history(account_id: str, history: list[PortfolioPnLSnapshot]) -> None:
+    from app.core.config import settings
+    from app.db.legacy_bridge import write_json_state
+
+    payload = [item.model_dump() for item in history]
+    if settings.persistence_backend == "postgres":
+        from app.db.pnl_snapshot_repo import upsert_pnl_snapshot
+
+        for item in payload:
+            upsert_pnl_snapshot(account_id, date.fromisoformat(item["date"]), item)
+        return
+    write_json_state("pnl_history", account_id, payload)
+
+
+def clear_pnl_history(account_id: str) -> None:
+    from app.db.state_store import get_state_store
+
+    get_state_store().delete("pnl_history", account_id)
+    path = _history_path(account_id)
+    if os.path.exists(path):
+        os.unlink(path)
+
+
+def merge_official_nav(
+    account_id: str,
+    points: list[tuple[date, float, float | None]],
+    *,
+    base_currency: str,
+    transactions: list,
+) -> None:
+    """Merge IBKR's end-of-day net asset values into an account's history.
+
+    The broker's figure replaces a same-day snapshot taken by the app, because that one
+    was observed at whatever moment the app happened to be running.
+    """
+    from app.services.market_data.fx_store import get_historical_exchange_rate
+    from app.services.portfolio.ledger_coverage import external_cash_flow_amount
+
+    merged = {row.date: row for row in get_pnl_history(account_id)}
+    for day, total, cash in points:
+        previous = merged.get(day.isoformat())
+        merged[day.isoformat()] = PortfolioPnLSnapshot(
+            date=day.isoformat(),
+            timestamp=datetime(day.year, day.month, day.day, 21, 0, tzinfo=timezone.utc).isoformat(),
+            net_liquidation=round(total, 2),
+            cash=round(cash if cash is not None else (previous.cash if previous else 0.0), 2),
+            buying_power=previous.buying_power if previous else None,
+            margin_requirement=previous.margin_requirement if previous else None,
+            daily_pnl=0.0,
+            daily_pnl_percent=0.0,
+            positions=previous.positions if previous else [],
+            data_quality={
+                "daily_pnl": "account_value_change_not_cash_flow_adjusted",
+                "valuation": "ibkr_official_nav",
+            },
+        )
+
+    history = [merged[day] for day in sorted(merged)]
+    flows: dict[str, float] = {}
+    for txn in transactions:
+        amount = external_cash_flow_amount(txn)
+        if amount:
+            rate = get_historical_exchange_rate(txn.currency, base_currency, txn.trade_date)
+            flows[txn.trade_date.isoformat()] = flows.get(txn.trade_date.isoformat(), 0.0) + amount * rate
+    for before, row in zip(history, history[1:], strict=False):
+        flow = sum(value for day, value in flows.items() if before.date < day <= row.date)
+        change = row.net_liquidation - before.net_liquidation
+        row.daily_pnl = round(change, 2)
+        row.external_cash_flow = round(flow, 2)
+        if before.net_liquidation > 0:
+            row.daily_pnl_percent = round(change / before.net_liquidation * 100.0, 4)
+            row.investment_return_percent = round((change - flow) / before.net_liquidation * 100.0, 6)
+    _write_history(account_id, history)
 
 
 def record_pnl_snapshot(
@@ -130,7 +191,7 @@ def record_pnl_snapshot(
 
     is_demo = _is_demo_mode()
     active_account_id = account_id or summary.account_id or "default"
-    history = get_pnl_history(None if is_demo else active_account_id)
+    history = get_pnl_history(active_account_id)
 
     today = date.today().isoformat()
     history = [item for item in history if item.date != today]
@@ -243,6 +304,7 @@ def record_pnl_snapshot(
                 con_id=position.con_id,
                 currency=position.currency,
                 contract_multiplier=float(position.multiplier or 1.0),
+                base_market_value=_base_value(position, summary.base_currency),
                 quantity=position.quantity,
                 market_price=position.market_price,
                 market_value=position.market_value,
@@ -259,8 +321,8 @@ def record_pnl_snapshot(
         timestamp=datetime.now(timezone.utc).isoformat(),
         net_liquidation=round(summary.net_liquidation, 2),
         cash=round(summary.cash, 2),
-        buying_power=round(summary.buying_power, 2),
-        margin_requirement=round(summary.margin_requirement, 2),
+        buying_power=_rounded(summary.buying_power),
+        margin_requirement=_rounded(summary.margin_requirement),
         daily_pnl=round(account_value_change, 2),
         daily_pnl_percent=round(account_value_change_percent, 4),
         positions=positions_pnl,
@@ -298,97 +360,21 @@ def record_pnl_snapshot(
         logger.warning("Daily position snapshot write failed for %s: %s", active_account_id, exc)
 
     history.append(snapshot)
-    store_key = "demo" if is_demo else active_account_id
-    from app.core.config import settings
-    from app.db.legacy_bridge import write_json_state
-
-    if settings.persistence_backend != "postgres" or is_demo:
-        write_json_state("pnl_history", store_key, [item.model_dump() for item in history])
-        if not is_demo:
-            history_file = _history_path(None if is_demo else active_account_id, is_demo)
-            _atomic_write(history_file, [item.model_dump() for item in history])
+    if is_demo:
+        # Only what the user recorded is stored; the synthetic series is recomputed.
+        history = [row for row in history if row.data_quality.get("valuation") != "synthetic_demo"]
+    _write_history(active_account_id, history)
     return snapshot
 
 
-def _stable_offset(symbol: str, index: int) -> int:
-    digest = hashlib.sha256(f"{symbol}:{index}".encode("utf-8")).digest()
-    return digest[0] % 5 - 2
+def _base_value(position: Position, base_currency: str) -> float | None:
+    from app.services.broker.ibkr_readonly import get_exchange_rate
+
+    try:
+        return round(position.market_value * get_exchange_rate(position.currency, base_currency), 2)
+    except RuntimeError:
+        return None
 
 
-def _initialize_mock_history(target_file: str = HISTORY_FILE) -> None:
-    """Generate reproducible demo history, clearly labeled as mock."""
-
-    start_date = date.today() - timedelta(days=14)
-    history: list[PortfolioPnLSnapshot] = []
-    base_net_liquidation = 156_000.0
-    cash = 32_500.0
-    buying_power = 125_000.0
-    margin_requirement = 18_500.0
-
-    original_lots = {
-        "QQQ": (68.0, 405.0),
-        "SPY": (52.0, 485.0),
-        "MSFT": (45.0, 338.0),
-        "META": (27.0, 410.0),
-        "GOOGL": (70.0, 132.0),
-        "SOXX": (38.0, 196.0),
-        "SOFI": (650.0, 8.4),
-        "CRM": (31.0, 215.0),
-        "CELH": (120.0, 42.0),
-        "NKE": (78.0, 82.0),
-        "IONQ": (400.0, 11.0),
-        "LAES": (900.0, 1.6),
-        "INFQ": (750.0, 2.1),
-    }
-    current_prices = {symbol: cost for symbol, (_, cost) in original_lots.items()}
-    daily_changes = [-0.4, 0.8, 1.2, -0.6, -1.1, 1.5, 0.4, -0.2, 0.7, 1.1, -0.5, 1.8, 0.6, -0.3, 0.9]
-
-    current_net_liquidation = base_net_liquidation
-    for index in range(15):
-        current_date = start_date + timedelta(days=index)
-        if current_date.weekday() >= 5:
-            continue
-
-        portfolio_change_percent = daily_changes[index % len(daily_changes)]
-        account_value_change = current_net_liquidation * portfolio_change_percent / 100.0
-        current_net_liquidation += account_value_change
-        position_rows: list[PositionPnL] = []
-
-        for symbol, (quantity, original_cost) in original_lots.items():
-            security_change_percent = portfolio_change_percent + _stable_offset(symbol, index) * 0.4
-            previous_price = current_prices[symbol]
-            current_price = previous_price * (1.0 + security_change_percent / 100.0)
-            current_prices[symbol] = current_price
-            market_value = quantity * current_price
-            position_rows.append(
-                PositionPnL(
-                    symbol=symbol,
-                    quantity=quantity,
-                    market_price=round(current_price, 4),
-                    market_value=round(market_value, 2),
-                    unrealized_pnl=round((current_price - original_cost) * quantity, 2),
-                    daily_pnl=round((current_price - previous_price) * quantity, 2),
-                    daily_pnl_percent=round(security_change_percent, 4),
-                )
-            )
-
-        history.append(
-            PortfolioPnLSnapshot(
-                date=current_date.isoformat(),
-                timestamp=datetime.combine(current_date, datetime.min.time(), tzinfo=timezone.utc).isoformat(),
-                net_liquidation=round(current_net_liquidation, 2),
-                cash=cash,
-                buying_power=buying_power,
-                margin_requirement=margin_requirement,
-                daily_pnl=round(account_value_change, 2),
-                daily_pnl_percent=round(portfolio_change_percent, 4),
-                positions=position_rows,
-                is_mock=True,
-                data_quality={
-                    "daily_pnl": "mock_account_value_change",
-                    "investment_return": "mock_demo_only",
-                },
-            )
-        )
-
-    _atomic_write(target_file, [item.model_dump() for item in history])
+def _rounded(value: float | None) -> float | None:
+    return round(value, 2) if value is not None else None

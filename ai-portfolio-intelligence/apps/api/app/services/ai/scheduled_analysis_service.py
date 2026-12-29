@@ -8,6 +8,7 @@ from app.core.audit import log_audit_action
 from app.core.config import settings
 from app.schemas.domain import utc_now
 from app.services.broker.base import BrokerAdapter
+from app.services.market_data.provider import synthetic_data_enabled
 from app.services.system_actor import SystemActor
 
 
@@ -28,7 +29,7 @@ def _fallback_analysis_text(period: str, net_liq: float, cash: float) -> str:
     return f"""### **{label} Portfolio Data Check**
 
 * **Portfolio Snapshot**: Net liquidation is ${net_liq:,.2f}; cash is ${cash:,.2f}.
-* **Market Analysis**: Current market, technical, and catalyst data unavailable because Gemini analysis did not complete.
+* **Market Analysis**: Current market, technical, and catalyst data unavailable because no AI commentary was produced.
 * **Decision Support**: No security action or price level is generated from incomplete data. Refresh after the missing data source is restored."""
 
 
@@ -44,7 +45,7 @@ def run_scheduled_analysis(
     Workers and HTTP routes must call this function instead of invoking route handlers directly.
     The caller must resolve and authorize the account before invoking this service.
     """
-    from app.services.ai.client import GeminiClient
+    from app.services.ai.client import create_ai_client
 
     period = period.lower().strip()
     if period not in {"morning", "midday", "night"}:
@@ -65,19 +66,18 @@ def run_scheduled_analysis(
     spy_price = 0.0
     qqq_price = 0.0
     try:
-        import sys
 
-        from app.services.market_data.mock_provider import MockMarketDataProvider
+        from app.services.market_data.provider import MarketDataProvider
 
-        allow_mock = (settings.broker_mode == "mock_ibkr_readonly") or ("pytest" in sys.modules)
-        provider = MockMarketDataProvider(allow_mock=allow_mock)
+        allow_mock = synthetic_data_enabled()
+        provider = MarketDataProvider(allow_mock=allow_mock)
         spy_price = provider.get_latest_price("SPY")
         qqq_price = provider.get_latest_price("QQQ")
     except Exception:
         pass
 
-    gemini = GeminiClient()
-    if gemini.configured:
+    ai = create_ai_client()
+    if ai.configured:
         structured_payload = {
             "period": period,
             "portfolio": {
@@ -128,10 +128,10 @@ Write a concise Markdown review with evidence from the supplied fields.
 """
         web_grounded = False
         try:
-            analysis_text = gemini.generate_text(prompt, system_instruction, tools=[])
-            web_grounded = gemini.last_grounding_used
+            analysis_text = ai.generate_text(prompt, system_instruction, tools=[])
+            web_grounded = ai.last_grounding_used
         except Exception as exc:
-            analysis_text = f"*(Gemini analysis error: {exc})*\n\n" + _fallback_analysis_text(period, net_liq, cash)
+            analysis_text = f"*(AI commentary failed: {exc})*\n\n" + _fallback_analysis_text(period, net_liq, cash)
     else:
         web_grounded = False
         analysis_text = _fallback_analysis_text(period, net_liq, cash)
