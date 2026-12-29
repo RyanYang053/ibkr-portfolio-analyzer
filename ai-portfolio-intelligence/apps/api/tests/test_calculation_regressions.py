@@ -281,3 +281,53 @@ def test_risk_survives_without_market_data(monkeypatch):
     result = calculate_advanced_risk_metrics(positions, summary, demo_history("MOCK-001"))
     assert result.sharpe_ratio is not None and result.volatility is not None
     assert result.portfolio_beta_spy is None and result.factor_exposures == {}
+
+
+# --- concurrency -------------------------------------------------------------------
+
+
+def test_requests_may_write_the_same_new_record_at_once(monkeypatch, tmp_path):
+    """Reading first and inserting afterwards failed when two requests did it together."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import session, state_store
+    from app.models.professional_state import ProfessionalStateRecord
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'race.db'}", connect_args={"check_same_thread": False, "timeout": 30})
+    ProfessionalStateRecord.__table__.create(engine)
+    monkeypatch.setattr(session, "SessionLocal", sessionmaker(bind=engine))
+    monkeypatch.setattr(state_store, "ensure_sql_state_table", lambda: None)
+    store = state_store.SqlStateStore()
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(lambda step: store.write_json("scope", f"key{step // 12}", {"step": step}), range(240)))
+    assert len(store.list_keys("scope")) == 20
+
+
+def test_shared_cache_computes_a_value_once():
+    from concurrent.futures import ThreadPoolExecutor
+    from time import sleep
+
+    from app.core.cache import shared_cache
+
+    calls: list[int] = []
+
+    @shared_cache(maxsize=4)
+    def slow(value: int) -> int:
+        calls.append(value)
+        sleep(0.02)
+        return value * 2
+
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(slow, [3] * 8)) == [6] * 8
+    assert calls == [3]
+
+
+def test_demo_holidays_match_the_exchange_calendar():
+    from app.services.demo.market import is_session
+    from app.services.market_data.exchange_calendar import is_us_equity_trading_day
+
+    days = [date(2023, 1, 3) + timedelta(days=step) for step in range(4 * 365)]
+    assert [day for day in days if is_session(day) != is_us_equity_trading_day(day)] == []

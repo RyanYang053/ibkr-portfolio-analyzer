@@ -106,7 +106,7 @@ def main() -> int:
         raise SystemExit(f"  Python {needed} or newer is needed (this is {sys.version.split()[0]}).")
     arguments = sys.argv[1:]
     ensure_python_packages()
-    if not any(name in arguments for name in ("report", "mcp", "--help", "-h", "--version")):
+    if not any(name in arguments for name in ("report", "mcp", "restore", "--help", "-h", "--version")):
         ensure_ui()
     environment = {**os.environ, "PYTHONPATH": str(API)}
     command = [str(venv_python()), "-m", "app", *arguments]

@@ -19,6 +19,7 @@ MIN_HISTORY_DAYS = 800
 _history_cache: dict[str, tuple[float, date, list[dict[str, Any]]]] = {}
 _history_failures: dict[str, float] = {}
 _history_lock = Lock()
+_history_gates: dict[str, Lock] = {}
 
 
 def _live_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
@@ -29,6 +30,19 @@ def _live_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
             return cached[2]
         if _history_failures.get(symbol, 0.0) > now:
             raise RuntimeError(f"Live price history unavailable for {symbol}")
+        gate = _history_gates.setdefault(symbol, Lock())
+    with gate:
+        # Another request may have fetched it while this one waited.
+        with _history_lock:
+            cached = _history_cache.get(symbol)
+            if cached and cached[0] > now and cached[1] <= start_date:
+                return cached[2]
+            if _history_failures.get(symbol, 0.0) > now:
+                raise RuntimeError(f"Live price history unavailable for {symbol}")
+        return _fetch_history(symbol, start_date)
+
+
+def _fetch_history(symbol: str, start_date: date) -> list[dict[str, Any]]:
     first = min(start_date, date.today() - timedelta(days=MIN_HISTORY_DAYS))
     try:
         rows = _download_history(symbol, first)

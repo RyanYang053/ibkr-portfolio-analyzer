@@ -131,7 +131,9 @@ def build_rebalance_plan(
     sold = sum(min(-line.trade, line.quantity) * line.unit_value for line in lines if line.trade < 0)
     cash_target = max(0.0, total * (100.0 - assigned) / 100.0 - fixed_value)
     budget = max(0.0, cash + contribution + sold - cash_target)
-    candidates = [line for line in lines if (line.target - line.value) / total * 100.0 > drift_band and line.trade == 0]
+    # The band avoids needless trades between holdings; new money has to go somewhere.
+    band = 0.0 if contribution > 0 else drift_band
+    candidates = [line for line in lines if (line.target - line.value) / total * 100.0 > band and line.trade == 0]
     _buy(candidates, budget)
 
     rows = []

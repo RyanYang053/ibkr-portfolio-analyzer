@@ -188,6 +188,8 @@ def test_new_money_only_never_sells():
 def test_drift_band_zero_targets_and_untargeted_holdings():
     held = [_position("A", 52, 10), _position("B", 48, 10)]
     assert all(row["trade_quantity"] == 0 for row in _plan(held, 0, {"A": 50, "B": 50}, drift_band=5)["rows"])
+    with_money = _plan(held, 0, {"A": 50, "B": 50}, drift_band=5, contribution=100, allow_sells=False)
+    assert with_money["buy_value"] == 100
     closed = _plan([_position("A", 10.5, 10)], 0, {"A": 0})
     assert closed["rows"][0]["trade_quantity"] == -10.5 and closed["cash_after"] == 105
     left = _plan([_position("A", 50, 10), _position("C", 50, 10)], 0, {"A": 50})

@@ -50,12 +50,24 @@ def _free_port(preferred: int, host: str) -> int:
 
     for candidate in (preferred, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            if os.name != "nt":
+                # As the server does: a port that was in use a moment ago is free again. (On
+                # Windows the same option would share a port that is still in use.)
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind((host, candidate))
             except OSError:
                 continue
             return int(probe.getsockname()[1])
     raise SystemExit("No free port is available")
+
+
+def _prepare_demo() -> None:
+    """Build the fictional market while the browser is still opening."""
+    from app.services.demo.accounts import ACCOUNTS, demo_history
+
+    for account_id in ACCOUNTS:
+        demo_history(account_id)
 
 
 def serve(args: argparse.Namespace) -> int:
@@ -87,6 +99,8 @@ def serve(args: argparse.Namespace) -> int:
     if not args.demo:
         print(f"  Your data stays in {folder}")
     print("  Press Ctrl+C to stop.\n", flush=True)
+    if args.demo:
+        threading.Thread(target=_prepare_demo, daemon=True).start()
     if not args.no_browser and not in_container:
         threading.Timer(1.2, webbrowser.open, args=(url,)).start()
     # The token is in the start link, so request logging stays off.
@@ -116,6 +130,30 @@ def mcp(args: argparse.Namespace) -> int:
     from app.mcp_server import run_stdio
 
     return run_stdio(hide_amounts=args.hide_amounts)
+
+
+def restore(args: argparse.Namespace) -> int:
+    configure_environment(demo=False, data_dir=args.data_dir)
+    from app.core.desktop_bootstrap import bootstrap_desktop_persistence, restore_desktop_data
+
+    source = Path(args.backup)
+    if not source.is_file():
+        raise SystemExit(f"File not found: {source}")
+    passphrase = None
+    if source.read_bytes()[:5] == b"PAEB1":
+        import getpass
+
+        passphrase = getpass.getpass("Passphrase: ")
+    print("Close the app first: restoring replaces the data it is using.")
+    if not args.yes and input("Replace the current data with this backup? [y/N] ").strip().lower() not in {"y", "yes"}:
+        return 1
+    try:
+        safety = restore_desktop_data(source, passphrase=passphrase)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    bootstrap_desktop_persistence()
+    print("Restored." + (f" The previous data was saved to {safety}" if safety else ""))
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -148,6 +186,12 @@ def build_parser() -> argparse.ArgumentParser:
     server.add_argument("--data-dir", help="data folder (default: the same one the app uses)")
     server.add_argument("--hide-amounts", action="store_true", help="give the AI percentages, never money amounts")
     server.set_defaults(run=mcp)
+
+    back = commands.add_parser("restore", help="replace your data with a backup made in Settings")
+    back.add_argument("backup", help="a .zip or .zip.paeb1 file")
+    back.add_argument("--data-dir", help="data folder (default: the same one the app uses)")
+    back.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    back.set_defaults(run=restore)
     return parser
 
 

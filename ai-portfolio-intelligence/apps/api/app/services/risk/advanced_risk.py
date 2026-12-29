@@ -582,7 +582,7 @@ def _stress_tests(positions: list[Position], summary: Any, total_value: float) -
         results.append(
             StressScenario(
                 name=name,
-                description=description + " Assumption-based scenario, not a forecast or historical replay.",
+                description=description + "",
                 portfolio_change_pct=round(portfolio_change, 2),
                 estimated_loss=round(abs(shock_value), 2),
                 risk_level=severity,

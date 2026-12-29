@@ -18,7 +18,8 @@ import random
 from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache
+
+from app.core.cache import shared_cache
 
 DEMO_SOURCE = "mock_market_data"
 EPOCH = date(2023, 1, 3)
@@ -115,24 +116,66 @@ _FX_MODELS = {
 }
 
 
+def _nth_weekday(year: int, month: int, weekday: int, nth: int) -> date:
+    first = date(year, month, 1)
+    return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (nth - 1))
+
+
+def _good_friday(year: int) -> date:
+    """Two days before Easter Sunday (Gauss's algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    e = (32 + 2 * (b % 4) + 2 * (c // 4) - d - c % 4) % 7
+    f = d + e - 7 * ((a + 11 * d + 22 * e) // 451) + 114
+    return date(year, f // 31, f % 31 + 1) - timedelta(days=2)
+
+
+@shared_cache(maxsize=64)
+def _holidays(year: int) -> frozenset[date]:
+    """New York holidays. Kept here so the demo is identical with every version of the calendar library."""
+
+    def observed(day: date) -> date:
+        return day + timedelta(days={5: -1, 6: 1}.get(day.weekday(), 0))
+
+    days = {
+        _nth_weekday(year, 1, 0, 3),
+        _nth_weekday(year, 2, 0, 3),
+        _good_friday(year),
+        _nth_weekday(year, 6, 0, 1) - timedelta(days=7),
+        observed(date(year, 6, 19)),
+        observed(date(year, 7, 4)),
+        _nth_weekday(year, 9, 0, 1),
+        _nth_weekday(year, 11, 3, 4),
+        observed(date(year, 12, 25)),
+        date(2025, 1, 9),  # day of mourning
+    }
+    # A New Year's Day on Saturday is not observed on the Friday before.
+    if date(year, 1, 1).weekday() != 5:
+        days.add(observed(date(year, 1, 1)))
+    return frozenset(days)
+
+
+def is_session(day: date) -> bool:
+    return day.weekday() < 5 and day not in _holidays(day.year)
+
+
 def last_session(today: date | None = None) -> date:
     """The most recent completed trading session."""
-    from app.services.market_data.exchange_calendar import is_us_equity_trading_day, previous_trading_session
-
     now = datetime.now(timezone.utc)
     day = today or now.date()
-    closed = today is not None or now.hour >= 21
-    return day if closed and is_us_equity_trading_day(day) else previous_trading_session(day)
+    if today is None and now.hour < 21:
+        day -= timedelta(days=1)
+    while not is_session(day):
+        day -= timedelta(days=1)
+    return day
 
 
-@lru_cache(maxsize=4)
+@shared_cache(maxsize=4)
 def _sessions_through(end: date) -> tuple[date, ...]:
-    from app.services.market_data.exchange_calendar import is_us_equity_trading_day
-
     days: list[date] = []
     day = EPOCH
     while day <= end:
-        if is_us_equity_trading_day(day):
+        if is_session(day):
             days.append(day)
         day += timedelta(days=1)
     return tuple(days)
@@ -157,7 +200,7 @@ def _stream(name: str, count: int) -> list[float]:
     return values[:count]
 
 
-@lru_cache(maxsize=2)
+@shared_cache(maxsize=2)
 def _market_returns(count: int) -> tuple[float, ...]:
     shocks = _stream("market", count)
     daily_volatility = _MARKET_VOLATILITY / math.sqrt(252)
@@ -175,7 +218,7 @@ def _market_returns(count: int) -> tuple[float, ...]:
     return tuple(returns)
 
 
-@lru_cache(maxsize=32)
+@shared_cache(maxsize=32)
 def _sector_returns(sector: str, count: int) -> tuple[float, ...]:
     scale = _SECTOR_VOLATILITY.get(sector, 0.07) / math.sqrt(252)
     return tuple(scale * value for value in _stream(f"sector:{sector}", count))
@@ -209,7 +252,7 @@ def model_for(symbol: str) -> SecurityModel | None:
     )
 
 
-@lru_cache(maxsize=256)
+@shared_cache(maxsize=256)
 def _price_path(symbol: str, count: int) -> tuple[float, ...] | None:
     """Split-adjusted closes, one per session."""
     model = model_for(symbol)
@@ -334,7 +377,7 @@ def intraday_chart(symbol: str) -> list[dict[str, float | str]]:
     return rows
 
 
-@lru_cache(maxsize=16)
+@shared_cache(maxsize=16)
 def _usd_path(currency: str, count: int) -> tuple[float, ...]:
     level, volatility = _FX_MODELS[currency]
     step = volatility / math.sqrt(252)

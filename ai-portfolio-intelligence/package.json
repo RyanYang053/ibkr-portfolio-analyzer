@@ -1,6 +1,6 @@
 {
-  "name": "ai-portfolio-intelligence",
-  "version": "0.1.0",
+  "name": "portfolio-analyzer",
+  "version": "1.0.0",
   "license": "MIT",
   "private": true,
   "workspaces": [
@@ -16,11 +16,10 @@
     "desktop:build": "npm --workspace apps/desktop run build",
     "api:test": "cd apps/api && ../../.venv/bin/python -m pytest tests",
     "api:openapi": "cd apps/api && python scripts/export_openapi.py",
-    "api:openapi:check": "cd apps/api && python scripts/check_openapi_schema.py"
+    "api:openapi:check": "cd apps/api && python scripts/check_openapi_schema.py",
+    "web:test": "npm --workspace apps/web run test"
   },
   "overrides": {
-    "next": {
-      "postcss": "8.5.35"
-    }
+    "postcss": "8.5.35"
   }
 }

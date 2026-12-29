@@ -12,8 +12,8 @@ import random
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache
 
+from app.core.cache import shared_cache
 from app.schemas.domain import AccountSummary, Position, Transaction
 from app.services.demo import market
 
@@ -234,7 +234,7 @@ class _Bookkeeper:
         self.books.holdings.append(held)
 
 
-@lru_cache(maxsize=8)
+@shared_cache(maxsize=8)
 def _books_through(account_id: str, end: date) -> DemoBooks:
     account = ACCOUNTS[account_id]
     keeper = _Bookkeeper(account)
@@ -362,7 +362,7 @@ def demo_summary(account_id: str) -> AccountSummary:
     )
 
 
-@lru_cache(maxsize=8)
+@shared_cache(maxsize=8)
 def _history_through(account_id: str, end: date):
     from app.services.portfolio.pnl_tracker import PortfolioPnLSnapshot, PositionPnL
 

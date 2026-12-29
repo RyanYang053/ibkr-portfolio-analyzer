@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
+import shutil
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -60,7 +62,7 @@ def _checkpoint_sqlite_wal() -> None:
 
 def prune_old_backups(root: Path) -> None:
     backups = sorted(
-        (root / "backups").glob("portfolio-backup-*.zip"),
+        (root / "backups").glob("portfolio-backup-*.zip*"),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
@@ -75,7 +77,7 @@ def backup_desktop_data(
 ) -> Path | None:
     """Zip local desktop data before schema/bootstrap changes.
 
-    When passphrase is provided, also write an encrypted PAEB1 envelope beside the zip.
+    With a passphrase the result is one encrypted file; the readable zip is removed again.
     """
     if not is_desktop_local():
         return None
@@ -105,9 +107,59 @@ def backup_desktop_data(
         from app.services.backup.encrypted_backup import write_encrypted_backup
 
         encrypted = backup_path.with_suffix(".zip.paeb1")
-        write_encrypted_backup(backup_path, encrypted, passphrase)
+        try:
+            write_encrypted_backup(backup_path, encrypted, passphrase)
+        finally:
+            backup_path.unlink(missing_ok=True)
+        backup_path = encrypted
     prune_old_backups(root)
     return backup_path
+
+
+def restore_desktop_data(backup: Path, *, passphrase: str | None = None) -> Path | None:
+    """Replace the local data with a backup. Returns the safety copy of what was there before.
+
+    The app must not be running: an open database would be overwritten under it.
+    """
+    from app.db.session import engine
+
+    blob = backup.read_bytes()
+    if blob.startswith(b"PAEB1"):
+        from cryptography.exceptions import InvalidTag
+
+        from app.services.backup.encrypted_backup import decrypt_backup_bytes
+
+        if not passphrase:
+            raise ValueError("This backup is encrypted. Its passphrase is needed.")
+        try:
+            blob = decrypt_backup_bytes(blob, passphrase)
+        except InvalidTag as exc:
+            raise ValueError("The passphrase is wrong, or the file is damaged.") from exc
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(blob))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("This is not a Portfolio Analyzer backup.") from exc
+    with archive:
+        names = [name for name in archive.namelist() if not name.endswith("/")]
+        if "backup-meta.json" not in names:
+            raise ValueError("This is not a Portfolio Analyzer backup.")
+        root = portfolio_data_root().resolve()
+        wanted = [name for name in names if name == "portfolio.db" or name.startswith("state/")]
+        for name in wanted:
+            if root not in (root / name).resolve().parents:
+                raise ValueError("The backup contains an unsafe path.")
+        if archive.testzip() is not None:
+            raise ValueError("The backup is damaged.")
+        safety = backup_desktop_data(reason="before-restore") if (root / "portfolio.db").exists() else None
+        engine.dispose()
+        for leftover in ("portfolio.db-wal", "portfolio.db-shm"):
+            (root / leftover).unlink(missing_ok=True)
+        shutil.rmtree(root / "state", ignore_errors=True)
+        for name in wanted:
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(name))
+    return safety
 
 
 def export_desktop_archive() -> Path:

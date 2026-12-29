@@ -46,6 +46,19 @@ def _fetch_factor_return_series(
     return result
 
 
+def _r_squared(target: list[float], factors: list[list[float]]) -> float | None:
+    """Share of ``target``'s variance explained by the other factors."""
+    import numpy as np
+
+    y = np.asarray(target, dtype=float)
+    total = float(((y - y.mean()) ** 2).sum())
+    if len(y) <= len(factors) + 1 or total <= 0:
+        return None
+    design = np.column_stack([np.ones(len(y)), *factors])
+    solution, *_ = np.linalg.lstsq(design, y, rcond=None)
+    return 1.0 - float(((y - design @ solution) ** 2).sum()) / total
+
+
 def _matrix_ols(
     y: list[float],
     factors: list[list[float]],
@@ -138,7 +151,7 @@ def _matrix_ols(
         ]
         if not others:
             continue
-        _, helper_r2, _, _ = _matrix_ols(target, others, min_observations=5)
+        helper_r2 = _r_squared(target, others)
         if helper_r2 is not None and helper_r2 < 1.0:
             vif_values.append(1.0 / max(1.0 - helper_r2, 1e-6))
     if vif_values:
