@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><b>在线演示</b></a> ·
-  <a href="#一分钟上手">上手</a> ·
+  <a href="#两分钟上手">上手</a> ·
   <a href="docs/connect-ibkr.zh-CN.md">连接 IBKR</a> ·
   <a href="docs/ai-and-mcp.md">AI 与 MCP</a> ·
   <a href="docs/calculations.md">计算方法</a> ·
@@ -24,7 +24,7 @@
 
 <p align="center"><sub>本页所有图片都是虚构的演示组合。上图使用“红涨绿跌”，可在设置中切换。</sub></p>
 
-## 一分钟上手
+## 两分钟上手
 
 需要 [Python](https://www.python.org/downloads/) 3.12 或更新版本，以及 [Node.js](https://nodejs.org) 20 或更新版本。
 

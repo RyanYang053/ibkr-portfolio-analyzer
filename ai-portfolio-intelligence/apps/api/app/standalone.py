@@ -86,7 +86,9 @@ class LocalAccessMiddleware:
         if request.headers.get("host", "").lower() not in self.config.allowed_hosts:
             return JSONResponse({"detail": "Unexpected Host header"}, status_code=403)
         origin = request.headers.get("origin")
-        if origin and urlsplit(origin).netloc.lower() != request.headers["host"].lower():
+        # Besides this server itself, only names the user configured, such as the UI's development server.
+        trusted = {request.headers["host"].lower(), *self.config.extra_hosts}
+        if origin and urlsplit(origin).netloc.lower() not in trusted:
             return JSONResponse({"detail": "Cross-origin requests are not allowed"}, status_code=403)
         path = request.url.path
         if self.config.demo:
@@ -112,7 +114,7 @@ _LOCKED_PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <style>body{font:16px/1.6 system-ui;max-width:32rem;margin:18vh auto;padding:0 1.5rem;color:#1a2421;background:#f7f9f8}
 code{background:#e6ecea;padding:.15em .4em;border-radius:4px}
 @media(prefers-color-scheme:dark){body{color:#e5ebe9;background:#0d1211}code{background:#1d2725}}</style>
-<h1>Open the start link</h1><p>This server protects your portfolio with a one-time link. Copy the full address
+<h1>Open the start link</h1><p>Your portfolio is protected by a link that changes on every start. Copy the full address
 from the terminal where you started Portfolio Analyzer. It ends in <code>/start?token=…</code></p></html>"""
 
 

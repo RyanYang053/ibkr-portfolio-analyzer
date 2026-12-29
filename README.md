@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://ryanyang053.github.io/ibkr-portfolio-analyzer/"><b>Live demo</b></a> ·
-  <a href="#start-in-a-minute">Start</a> ·
+  <a href="#start-in-two-minutes">Start</a> ·
   <a href="docs/connect-ibkr.md">Connect IBKR</a> ·
   <a href="docs/ai-and-mcp.md">AI and MCP</a> ·
   <a href="docs/calculations.md">The maths</a> ·
@@ -31,7 +31,7 @@
 
 <p align="center"><sub>Every picture on this page shows the fictional demo portfolio.</sub></p>
 
-## Start in a minute
+## Start in two minutes
 
 You need [Python](https://www.python.org/downloads/) 3.12 or newer and [Node.js](https://nodejs.org) 20 or newer.
 

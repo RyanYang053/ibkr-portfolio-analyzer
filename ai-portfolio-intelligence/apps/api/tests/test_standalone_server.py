@@ -79,6 +79,14 @@ def test_other_sites_cannot_use_the_session(ui):
     assert client.get("/", headers={"origin": BASE}).status_code == 200
 
 
+def test_a_configured_development_server_may_send_requests(ui, monkeypatch):
+    monkeypatch.setattr(settings, "broker_mode", "mock_ibkr_readonly")
+    client = _client(ui, demo=True, extra=("localhost:3000",))
+    path = f"{API_PREFIX}/portfolio/rebalance-plan?account_id=all"
+    for origin, status in (("http://localhost:3000", 200), ("http://localhost:3001", 403), ("https://evil.example", 403)):
+        assert client.post(path, json={"targets": {}}, headers={"origin": origin}).status_code == status, origin
+
+
 def test_static_files_stay_inside_the_ui_folder(ui):
     client = _client(ui, demo=True)
     assert "risk" in client.get("/risk/").text
