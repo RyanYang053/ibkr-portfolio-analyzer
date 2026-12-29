@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-15
+
+First tagged release of the repository. The desktop app keeps its own `desktop-v*` tags and version (0.1.x) and is not part of this release. See [the release notes](docs/releases/v1.0.0.md) for what is and isn't verified.
+
+### Release
+- A live demo page on GitHub Pages, built by `scripts/build_pages_site.py` from the mock IBKR account and the real risk engine: holdings, sector exposure and alerts, stress scenarios, and 13 risk metrics recomputed independently with numpy/scipy (the build fails if any differs by more than 1e-9). It is static HTML with no scripts.
+- `pages-demo.yml` publishes that page from `main`; `public-demo.yml` also builds it on every pull request; `release-assets.yml` attaches a zipped copy of the demo site to each published release.
+- Release and live-demo badges in both READMEs.
+
 
 ### Added
 - The project is now released under the MIT License (`LICENSE`), with bundled FinanceDatabase data credited in `THIRD_PARTY_NOTICES.md`.
@@ -25,4 +33,4 @@
 - Added a synthetic HTML preview, automated regression coverage, and CI-generated preview artifacts.
 - Added project identity artwork, documentation navigation, FAQ, roadmap, citation metadata and community templates.
 
-This entry describes changes in the launch branch. It is not a tagged release. Historical technical changes are documented in [ENGINEERING.md](ENGINEERING.md).
+Historical technical changes are documented in [ENGINEERING.md](ENGINEERING.md).
