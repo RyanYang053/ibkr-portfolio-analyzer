@@ -275,14 +275,12 @@ def test_request_flex_statement_polls_until_statement_ready(monkeypatch):
     poll_calls = {"count": 0}
 
     class FakeClient:
-        def __init__(self, timeout):
+        def __init__(self, timeout, headers):
+            assert headers["User-Agent"]
             self.timeout = timeout
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
+        def close(self):
+            pass
 
         def get(self, url, params=None):
             if url == flex_query.FLEX_SEND_URL:
@@ -293,9 +291,8 @@ def test_request_flex_statement_polls_until_statement_ready(monkeypatch):
             return completed_response
 
     monkeypatch.setattr(flex_query.httpx, "Client", FakeClient)
-    monkeypatch.setattr(flex_query.time, "sleep", lambda _seconds: None)
 
-    payload = flex_query._request_flex_statement("token", "qid", timeout_seconds=5.0)
+    payload = flex_query._request_flex_statement("token", "qid", sleep=lambda _seconds: None)
     assert "FlexStatement" in payload
     assert poll_calls["count"] >= 2
 

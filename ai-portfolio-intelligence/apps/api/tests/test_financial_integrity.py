@@ -12,7 +12,7 @@ from app.schemas.domain import (
 )
 from app.services.attribution.engine import calculate_brinson_attribution
 from app.services.broker.flex_query import _map_flex_action, _parse_flex_csv
-from app.services.fundamentals.mock_provider import MockFundamentalProvider
+from app.services.fundamentals.provider import FundamentalProvider
 from app.services.fundamentals.snapshot_store import get_point_in_time_fundamentals, seed_demo_fundamentals_records
 from app.services.portfolio.benchmark_returns import align_benchmark_comparison
 from app.services.portfolio.ledger_coverage import (
@@ -210,7 +210,7 @@ def test_unknown_flex_activity_rejected():
 
 def test_synthetic_pit_data_prohibited_in_live_mode(tmp_path, monkeypatch):
     monkeypatch.setattr("app.services.fundamentals.snapshot_store.DATA_DIR", str(tmp_path))
-    base = MockFundamentalProvider(allow_mock=True).get_fundamentals("MSFT")
+    base = FundamentalProvider(allow_mock=True).get_fundamentals("MSFT")
     seed_demo_fundamentals_records("MSFT", base)
     assert get_point_in_time_fundamentals("MSFT", date.today(), allow_synthetic_demo=False) is None
 

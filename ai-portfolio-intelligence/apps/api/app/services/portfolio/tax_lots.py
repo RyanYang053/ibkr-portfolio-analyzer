@@ -72,7 +72,7 @@ def _consume_sell(
 ) -> tuple[Optional[RealizedLotAttribution], Optional[str]]:
     key = _lot_key(txn)
     remaining = abs(txn.quantity)
-    proceeds_per_share_native = txn.price - (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
+    proceeds_per_share_native = txn.price * txn.multiplier - (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
     proceeds_per_share, status = _convert_amount(
         proceeds_per_share_native,
         txn.currency,
@@ -316,7 +316,7 @@ def build_tax_lot_attribution(
                 apply_corporate_action_to_lots(open_lots[key], action, txn)
             continue
         if txn.action == "buy":
-            notional = txn.price + (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
+            notional = txn.price * txn.multiplier + (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
             converted, status = _convert_amount(
                 notional,
                 txn.currency,

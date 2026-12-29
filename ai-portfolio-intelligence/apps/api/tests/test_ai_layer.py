@@ -168,8 +168,8 @@ def test_missing_price_removes_add_zone_but_keeps_evidence_traceability():
 def test_live_symbol_without_mock_history_marks_technicals_missing_instead_of_crashing():
     position = Position(
         account_id="LIVE-001",
-        symbol="AMZN",
-        company_name="AMZN",
+        symbol="ZZZZ",
+        company_name="ZZZZ",
         asset_class="STK",
         quantity=100,
         avg_cost=239.31,
@@ -190,7 +190,7 @@ def test_live_symbol_without_mock_history_marks_technicals_missing_instead_of_cr
 
     report = generate_stock_research_report(position)
 
-    assert report["symbol"] == "AMZN"
+    assert report["symbol"] == "ZZZZ"
     assert report["schema_version"] == "stock_ai_analysis.v1"
     assert "technicals" in report["data_quality"]["missing_categories"]
     assert report["scores"]["technical_score"] is None

@@ -20,4 +20,4 @@ def test_find_position_by_con_id_within_account():
 
 def test_find_position_without_account_scope_does_not_search_all_accounts():
     adapter = MockIBKRAdapter()
-    assert find_portfolio_position("AAPL", adapter) is None
+    assert find_portfolio_position("TSLA", adapter) is None

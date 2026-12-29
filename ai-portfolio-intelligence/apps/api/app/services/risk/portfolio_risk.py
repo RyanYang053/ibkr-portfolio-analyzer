@@ -4,6 +4,8 @@ from collections import defaultdict
 
 from app.schemas.domain import AccountSummary, Alert, PortfolioRisk, Position, utc_now
 
+NOT_A_SECTOR = frozenset({"Unknown", "Diversified", "Fixed Income", "Commodities", "Digital Assets"})
+
 
 def _group_gross_exposure(converted: list[tuple[Position, float]], field: str) -> dict[str, float]:
     gross = sum(abs(value) for _, value in converted)
@@ -39,7 +41,7 @@ def analyze_portfolio_risk(
         "max_sector_weight": 35.0,
         "max_speculative_weight": 5.0,
         "min_cash_percent": 10.0,
-        "max_margin_usage_percent": 20.0,
+        "max_margin_usage_percent": 50.0,
         "max_gross_exposure_percent": 120.0,
     }
     if policy:
@@ -98,33 +100,41 @@ def analyze_portfolio_risk(
     else:
         herfindahl = 0.0
 
-    margin_usage_percent = max(0.0, summary.margin_requirement) / denominator * 100.0
+    margin_usage_percent = (
+        max(0.0, summary.margin_requirement) / denominator * 100.0 if summary.margin_requirement is not None else None
+    )
     sector_exposure = _group_gross_exposure(converted, "sector")
     currency_exposure = _group_gross_exposure(converted, "currency")
 
-    if largest_position_percent > limits["max_single_stock_weight"]:
+    # A fund holding hundreds of companies is not a single-name risk, so the single-stock
+    # limit applies to individual securities only.
+    for position, value in sorted(converted, key=lambda item: -abs(item[1])):
+        weight = abs(value) / denominator * 100.0
+        if position.is_etf or weight <= limits["max_single_stock_weight"]:
+            continue
         alerts.append(
             Alert(
                 alert_type="single_name_concentration",
                 severity="medium",
+                symbol=position.symbol,
                 message=(
-                    f"A single position is above the policy {limits['max_single_stock_weight']:.0f}% "
-                    "of net-liquidation review threshold."
+                    f"{position.symbol} is {weight:.1f}% of net liquidation, above the "
+                    f"{limits['max_single_stock_weight']:.0f}% single-stock limit."
                 ),
             )
         )
     # Every sector is checked against the policy limit, not just Technology.
-    # "Unknown" is excluded because unclassified holdings are not one sector.
+    # Unclassified holdings, diversified funds and bonds are not an equity sector.
     for sector_name, sector_weight in sorted(sector_exposure.items(), key=lambda item: -item[1]):
-        if sector_name == "Unknown" or sector_weight <= limits["max_sector_weight"]:
+        if sector_name in NOT_A_SECTOR or sector_weight <= limits["max_sector_weight"]:
             continue
         alerts.append(
             Alert(
                 alert_type="sector_concentration",
                 severity="high",
                 message=(
-                    f"{sector_name} represents more than {limits['max_sector_weight']:.0f}% "
-                    "of gross invested exposure."
+                    f"{sector_name} is {sector_weight:.1f}% of invested exposure, above the "
+                    f"{limits['max_sector_weight']:.0f}% sector limit."
                 ),
             )
         )
@@ -134,8 +144,8 @@ def analyze_portfolio_risk(
                 alert_type="speculative_exposure",
                 severity="high",
                 message=(
-                    f"Speculative gross exposure is above {limits['max_speculative_weight']:.0f}% "
-                    "of net liquidation."
+                    f"Speculative holdings are {speculative_percent:.1f}% of net liquidation, above the "
+                    f"{limits['max_speculative_weight']:.0f}% limit."
                 ),
             )
         )
@@ -145,19 +155,19 @@ def analyze_portfolio_risk(
                 alert_type="low_cash",
                 severity="medium",
                 message=(
-                    f"Cash is below the policy {limits['min_cash_percent']:.0f}% "
-                    "net-liquidation buffer."
+                    f"Cash is {cash_percent:.1f}% of net liquidation, below the "
+                    f"{limits['min_cash_percent']:.0f}% buffer."
                 ),
             )
         )
-    if margin_usage_percent > limits["max_margin_usage_percent"]:
+    if margin_usage_percent is not None and margin_usage_percent > limits["max_margin_usage_percent"]:
         alerts.append(
             Alert(
                 alert_type="margin_risk",
                 severity="medium",
                 message=(
-                    f"Initial margin requirement is above {limits['max_margin_usage_percent']:.0f}% "
-                    "of net liquidation."
+                    f"Initial margin is {margin_usage_percent:.1f}% of net liquidation, above the "
+                    f"{limits['max_margin_usage_percent']:.0f}% limit."
                 ),
             )
         )
@@ -167,8 +177,8 @@ def analyze_portfolio_risk(
                 alert_type="gross_leverage",
                 severity="high",
                 message=(
-                    f"Gross position exposure is above {limits['max_gross_exposure_percent']:.0f}% "
-                    "of net liquidation."
+                    f"Gross exposure is {gross_exposure_percent:.0f}% of net liquidation, above the "
+                    f"{limits['max_gross_exposure_percent']:.0f}% limit."
                 ),
             )
         )
@@ -179,7 +189,7 @@ def analyze_portfolio_risk(
     largest_name_component = 20.0 * min(1.0, largest_position_percent / 25.0)
     speculative_component = 20.0 * min(1.0, speculative_percent / 20.0)
     leverage_component = 20.0 * min(1.0, max(0.0, gross_exposure_percent - 100.0) / 100.0)
-    margin_component = 15.0 * min(1.0, margin_usage_percent / 50.0)
+    margin_component = 15.0 * min(1.0, (margin_usage_percent or 0.0) / 50.0)
     risk_score = min(
         100.0,
         concentration_component
@@ -188,21 +198,6 @@ def analyze_portfolio_risk(
         + leverage_component
         + margin_component,
     )
-
-    # The existing response schema has no explicit gross/net exposure fields. Add
-    # these diagnostics to alert messages until the API schema is versioned.
-    if positions:
-        alerts.append(
-            Alert(
-                alert_type="exposure_methodology",
-                severity="low",
-                message=(
-                    f"Gross exposure is {gross_exposure_percent:.2f}% and net position exposure is "
-                    f"{net_position_value / denominator * 100.0:.2f}% of net liquidation. "
-                    "Concentration uses absolute market values."
-                ),
-            )
-        )
 
     return PortfolioRisk(
         total_value=round(net_liquidation, 2),
@@ -216,7 +211,9 @@ def analyze_portfolio_risk(
         top_5_concentration=round(top_5_concentration, 2),
         herfindahl_concentration_score=round(herfindahl, 4),
         herfindahl_concentration_label=_herfindahl_label(herfindahl),
-        margin_usage_percent=round(margin_usage_percent, 2),
+        margin_usage_percent=round(margin_usage_percent, 2) if margin_usage_percent is not None else None,
+        gross_exposure_percent=round(gross_exposure_percent, 2),
+        net_exposure_percent=round(net_position_value / denominator * 100.0, 2),
         alerts=alerts,
         data_timestamp=utc_now(),
     )

@@ -6,6 +6,7 @@ from typing import Optional
 
 from app.core.config import settings
 from app.schemas.domain import AccountSummary, PerformanceAttribution, Position, utc_now
+from app.services.market_data.provider import synthetic_data_enabled
 from app.services.portfolio.ledger_coverage import ledger_covers_period, load_ledger_coverage
 from app.services.portfolio.pnl_tracker import PortfolioPnLSnapshot
 
@@ -112,9 +113,9 @@ def _production_brinson_ready(
 def _sector_benchmark_return(sector: str, allow_mock: bool, period_start: date, period_end: date) -> Optional[float]:
     etf = SECTOR_BENCHMARK_ETF.get(sector, "SPY")
     try:
-        from app.services.market_data.mock_provider import MockMarketDataProvider
+        from app.services.market_data.provider import MarketDataProvider
 
-        provider = MockMarketDataProvider(allow_mock=allow_mock)
+        provider = MarketDataProvider(allow_mock=allow_mock)
         history = provider.get_historical_prices(etf, period_start, period_end, total_return=True)
         closes = {str(item["date"]): float(item["close"]) for item in history if item.get("close")}
         dates = sorted(closes)
@@ -369,7 +370,7 @@ def calculate_performance_attribution(
 
     benchmark_relative_alpha = None
     data_quality_benchmark = "withheld_modeled_alpha"
-    allow_mock = "pytest" in sys.modules
+    allow_mock = synthetic_data_enabled()
 
     allocation_effect = None
     selection_effect = None

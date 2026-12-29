@@ -5,9 +5,10 @@ import os
 from statistics import mean
 from typing import Literal, Optional
 
+from app.core.paths import writable_data_dir
 from app.schemas.domain import ScoreCalibrationReport
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 CALIBRATION_FILE = os.path.join(DATA_DIR, "score_calibration_observations.json")
 MIN_EXPERIMENTAL_OBSERVATIONS = 20
 

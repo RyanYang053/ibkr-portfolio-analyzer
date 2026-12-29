@@ -684,6 +684,20 @@
         "title": "FinancialPlanUpsert",
         "type": "object"
       },
+      "FlexQueryIdRequest": {
+        "properties": {
+          "query_id": {
+            "pattern": "^\\d{3,12}$",
+            "title": "Query Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_id"
+        ],
+        "title": "FlexQueryIdRequest",
+        "type": "object"
+      },
       "GoalFeasibility": {
         "properties": {
           "assumptions": {
@@ -1904,8 +1918,15 @@
       "PortfolioPnLSnapshot": {
         "properties": {
           "buying_power": {
-            "title": "Buying Power",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buying Power"
           },
           "cash": {
             "title": "Cash",
@@ -1958,8 +1979,15 @@
             "type": "boolean"
           },
           "margin_requirement": {
-            "title": "Margin Requirement",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Requirement"
           },
           "net_liquidation": {
             "title": "Net Liquidation",
@@ -1982,8 +2010,6 @@
           "timestamp",
           "net_liquidation",
           "cash",
-          "buying_power",
-          "margin_requirement",
           "daily_pnl",
           "daily_pnl_percent",
           "positions"
@@ -2129,6 +2155,17 @@
       },
       "PositionPnL": {
         "properties": {
+          "base_market_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Market Value"
+          },
           "con_id": {
             "anyOf": [
               {
@@ -2953,6 +2990,13 @@
       },
       "ValidationError": {
         "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
           "loc": {
             "items": {
               "anyOf": [
@@ -3839,6 +3883,18 @@
               "title": "Account Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 365,
+              "maximum": 7300,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -3909,6 +3965,139 @@
         ]
       }
     },
+    "/broker/flex/import": {
+      "post": {
+        "description": "Import an Activity Flex report. The request body is the XML file itself.",
+        "operationId": "import_flex_file_broker_flex_import_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Import Flex File Broker Flex Import Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Import Flex File",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/imported": {
+      "delete": {
+        "description": "Remove every imported Flex account from this device.",
+        "operationId": "delete_imported_broker_flex_imported_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Delete Imported Broker Flex Imported Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Imported",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/query-id": {
+      "put": {
+        "operationId": "save_flex_query_id_broker_flex_query_id_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlexQueryIdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Save Flex Query Id Broker Flex Query Id Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Flex Query Id",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/status": {
+      "get": {
+        "operationId": "flex_status_broker_flex_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Flex Status Broker Flex Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Flex Status",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
+    "/broker/flex/sync": {
+      "post": {
+        "description": "Download the saved Flex Query with the saved token and import it.",
+        "operationId": "sync_flex_service_broker_flex_sync_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Sync Flex Service Broker Flex Sync Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sync Flex Service",
+        "tags": [
+          "broker-readonly"
+        ]
+      }
+    },
     "/broker/status": {
       "get": {
         "operationId": "status_broker_status_get",
@@ -3929,49 +4118,6 @@
           }
         },
         "summary": "Status",
-        "tags": [
-          "broker-readonly"
-        ]
-      }
-    },
-    "/broker/sync-flex": {
-      "post": {
-        "operationId": "sync_flex_broker_sync_flex_post",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "title": "Account Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Sync Flex Broker Sync Flex Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Sync Flex",
         "tags": [
           "broker-readonly"
         ]
@@ -7337,6 +7483,54 @@
         ]
       }
     },
+    "/portfolio/income": {
+      "get": {
+        "description": "Dividends and interest received, plus expected income at current holdings.",
+        "operationId": "income_report_portfolio_income_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Income Report",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/portfolio/ledger-coverage": {
       "get": {
         "operationId": "ledger_coverage_portfolio_ledger_coverage_get",
@@ -7559,6 +7753,74 @@
           }
         },
         "summary": "Performance",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/portfolio/performance/report": {
+      "get": {
+        "description": "Daily series, benchmark, monthly returns, drawdowns and value bridge for charts.",
+        "operationId": "performance_report_portfolio_performance_report_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "default": "SPY",
+              "title": "Benchmark",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Performance Report",
         "tags": [
           "portfolio"
         ]

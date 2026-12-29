@@ -11,7 +11,8 @@ presentation layer decides units — e.g. drawdown-family fractions are multipli
 
 References (formulas are public/standard; implemented independently):
 - Omega ratio: Keating & Shadwick (2002).
-- Tail ratio / gain-to-pain / capture ratios: empyrical (Apache-2.0) definitions.
+- Tail ratio / gain-to-pain: empyrical (Apache-2.0) definitions.
+- Capture ratios: Morningstar definition on daily sessions.
 - Conditional Drawdown at Risk (CDaR): Chekhlov, Uryasev & Zabarankin (2005).
 """
 
@@ -98,7 +99,7 @@ def profit_factor(returns: list[float]) -> float | None:
     return gains / losses
 
 
-def _drawdown_series(returns: list[float]) -> list[float]:
+def drawdown_series(returns: list[float]) -> list[float]:
     """Positive drawdown fractions of a compounded equity curve (0.0 == at peak)."""
     equity = 1.0
     peak = 1.0
@@ -114,47 +115,51 @@ def pain_index(returns: list[float]) -> float | None:
     """Mean depth of drawdown across the period (linear analogue of the ulcer index)."""
     if not returns:
         return None
-    return fmean(_drawdown_series(returns))
+    return fmean(drawdown_series(returns))
 
 
 def conditional_drawdown_at_risk(returns: list[float], confidence: float = 0.95) -> float | None:
     """Average of the worst ``(1 - confidence)`` tail of the drawdown distribution."""
     if not returns or not 0.0 < confidence < 1.0:
         return None
-    drawdowns = sorted(_drawdown_series(returns), reverse=True)
+    drawdowns = sorted(drawdown_series(returns), reverse=True)
     if not drawdowns:
         return None
     tail = max(1, math.ceil((1.0 - confidence) * len(drawdowns)))
     return fmean(drawdowns[:tail])
 
 
-def _cumulative_return(returns: list[float]) -> float:
-    equity = 1.0
-    for value in returns:
-        equity *= 1.0 + value
-    return equity - 1.0
+def _geometric_mean(returns: list[float]) -> float | None:
+    if any(value <= -1.0 for value in returns):
+        return None
+    return math.exp(fmean([math.log1p(value) for value in returns])) - 1.0
+
+
+def _capture(returns: list[float], benchmark: list[float], *, up: bool) -> float | None:
+    """Ratio of average compounded returns on the benchmark's up (or down) sessions.
+
+    Compounding the selected days into one total would exaggerate small gaps enormously
+    (hundreds of up days in a row), so the per-session geometric mean is used, as in
+    Morningstar's definition.
+    """
+    paired = [(r, b) for r, b in zip(returns, benchmark, strict=False) if (b > 0 if up else b < 0)]
+    if not paired:
+        return None
+    portfolio = _geometric_mean([r for r, _ in paired])
+    market = _geometric_mean([b for _, b in paired])
+    if portfolio is None or not market:
+        return None
+    return portfolio / market
 
 
 def up_capture(returns: list[float], benchmark: list[float]) -> float | None:
-    """Compounded return in benchmark-up periods relative to the benchmark's."""
-    paired = [(r, b) for r, b in zip(returns, benchmark, strict=False) if b > 0]
-    if not paired:
-        return None
-    bench = _cumulative_return([b for _, b in paired])
-    if bench == 0.0:
-        return None
-    return _cumulative_return([r for r, _ in paired]) / bench
+    """Share of the benchmark's average gain captured on its up sessions."""
+    return _capture(returns, benchmark, up=True)
 
 
 def down_capture(returns: list[float], benchmark: list[float]) -> float | None:
-    """Compounded return in benchmark-down periods relative to the benchmark's."""
-    paired = [(r, b) for r, b in zip(returns, benchmark, strict=False) if b < 0]
-    if not paired:
-        return None
-    bench = _cumulative_return([b for _, b in paired])
-    if bench == 0.0:
-        return None
-    return _cumulative_return([r for r, _ in paired]) / bench
+    """Share of the benchmark's average loss suffered on its down sessions."""
+    return _capture(returns, benchmark, up=False)
 
 
 def up_down_capture(returns: list[float], benchmark: list[float]) -> float | None:

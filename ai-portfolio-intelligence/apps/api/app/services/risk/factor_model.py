@@ -31,9 +31,9 @@ def _fetch_factor_return_series(
     end_date: date,
     allow_mock: bool,
 ) -> dict[str, dict[str, float]]:
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     result: dict[str, dict[str, float]] = {}
     for symbol in symbols:
         history = provider.get_historical_prices(symbol, start_date, end_date, total_return=True)

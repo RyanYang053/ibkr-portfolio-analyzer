@@ -8,6 +8,7 @@ from app.schemas.domain import PerformanceReturns, Transaction
 from app.services.portfolio.ledger_coverage import (
     external_cash_flow_amount,
     external_cash_flows_for_interval,
+    history_within_ledger,
     ledger_covers_period,
     load_ledger_coverage,
 )
@@ -149,6 +150,7 @@ def _daily_investment_returns(
     rows: list[dict[str, float | str]] = []
     previous_nav: float | None = None
     previous_date: date | None = None
+    previous_snapshot = None
 
     for snapshot in ordered:
         nav = float(snapshot.net_liquidation)
@@ -170,11 +172,8 @@ def _daily_investment_returns(
                 base_currency,
                 fx_resolver,
             )
-            interval_snapshots = [
-                item
-                for item in ordered
-                if previous_date <= date.fromisoformat(item.date) <= current_date
-            ]
+            # ``ordered`` holds one snapshot per date, so the interval is its two endpoints.
+            interval_snapshots = [previous_snapshot, snapshot]
             subperiod_return = _subperiod_twr_interval_return(
                 interval_snapshots,
                 transactions,
@@ -201,6 +200,7 @@ def _daily_investment_returns(
                     rows.append(row)
                     previous_nav = nav
                     previous_date = current_date
+                    previous_snapshot = snapshot
                     continue
                 investment_return = dietz_return
                 return_status = "modified_dietz"
@@ -219,6 +219,7 @@ def _daily_investment_returns(
         rows.append(row)
         previous_nav = nav
         previous_date = current_date
+        previous_snapshot = snapshot
     return rows
 
 
@@ -355,7 +356,8 @@ def calculate_performance_returns(
 ) -> PerformanceReturns:
     transactions = get_transactions(account_id)
     coverage = load_ledger_coverage(account_id)
-    ordered = _latest_daily_snapshots(history)
+    observed = _latest_daily_snapshots(history)
+    ordered = history_within_ledger(observed, coverage)
 
     period_start = date.fromisoformat(ordered[0].date) if ordered else date.today()
     period_end = date.fromisoformat(ordered[-1].date) if ordered else date.today()
@@ -438,6 +440,7 @@ def calculate_performance_returns(
         "cash_flow_adjustment": cash_flow_status,
         "history_observations": str(len(ordered)),
         "raw_history_observations": str(len(history)),
+        "days_awaiting_ledger": str(len(observed) - len(ordered)),
         "transaction_count": str(len(transactions)),
         "ledger_status": coverage.status if coverage else "missing",
         "ledger_execution_only": str(coverage.execution_only if coverage else False),

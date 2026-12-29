@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from typing import Any
 
 from app.core.config import settings
+from app.core.paths import writable_data_dir
 from app.core.request_context import get_request_context
 from app.db.audit_event_repo import audit_events_available, insert_audit_event, list_audit_events
 from app.db.legacy_bridge import read_json_with_legacy, write_json_state
 
-_CORE_DIR = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-_APP_DIR = __import__("os").path.dirname(_CORE_DIR)
-AUDIT_LOG_FILE = __import__("os").path.join(_APP_DIR, "data", "audit_logs.json")
+AUDIT_LOG_FILE = os.path.join(writable_data_dir(), "audit_logs.json")
 
 
 def log_audit_action(

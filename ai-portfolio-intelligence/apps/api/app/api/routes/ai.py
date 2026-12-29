@@ -12,6 +12,7 @@ from app.api.auth_deps import Principal, get_current_principal, require_scope
 from app.api.deps import broker_not_configured_error, get_broker_adapter
 from app.core.audit import log_audit_action
 from app.core.config import settings
+from app.core.paths import writable_data_dir
 from app.services.ai.client import GeminiClient, configure_runtime_gemini
 from app.services.ai.report_generator import generate_ai_portfolio_memo, generate_stock_research_report
 from app.services.ai.thesis_tracker import get_thesis, update_thesis
@@ -25,7 +26,7 @@ router = APIRouter(
     dependencies=[Depends(get_current_principal)],
 )
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 SETTINGS_FILE = os.path.join(DATA_DIR, "schedule_settings.json")
 RUNS_FILE = os.path.join(DATA_DIR, "schedule_runs.json")
 

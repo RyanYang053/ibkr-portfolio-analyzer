@@ -11,7 +11,6 @@ from app.services.portfolio import pnl_tracker
 @pytest.fixture(autouse=True)
 def isolate_persisted_test_data(tmp_path, monkeypatch):
     monkeypatch.setattr(pnl_tracker, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(pnl_tracker, "HISTORY_FILE", str(tmp_path / "pnl_history.json"))
     monkeypatch.setattr(ai_routes, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(ai_routes, "SETTINGS_FILE", str(tmp_path / "schedule_settings.json"))
     monkeypatch.setattr(ai_routes, "RUNS_FILE", str(tmp_path / "schedule_runs.json"))

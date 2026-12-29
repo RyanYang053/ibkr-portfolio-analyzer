@@ -1,25 +1,21 @@
 from __future__ import annotations
 
-import sys
-
-from app.core.config import settings
-from app.schemas.domain import FundamentalSnapshot, recent_mock_date
+from app.schemas.domain import FundamentalSnapshot
 from app.services.fundamentals.providers.yahoo_enrichment import enrich_sector_fields, resolve_sector_from_yahoo
+from app.services.market_data.provider import synthetic_data_enabled
 
 
-class MockFundamentalProvider:
+class FundamentalProvider:
     def __init__(self, allow_mock: bool | None = None) -> None:
         self.allow_mock = (
             allow_mock
             if allow_mock is not None
-            else settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
+            else synthetic_data_enabled()
         )
 
     def get_fundamentals(self, symbol: str) -> FundamentalSnapshot:
-        is_speculative = symbol.upper() in {"IONQ", "LAES", "INFQ"}
-
         if self.allow_mock:
-            return self._mock_fundamentals(symbol, is_speculative)
+            return self._demo_fundamentals(symbol)
 
         from app.services.broker.securities import classify_security
         sec_info = classify_security(symbol)
@@ -171,35 +167,7 @@ class MockFundamentalProvider:
 
         raise RuntimeError(f"Live fundamental data unavailable for {symbol.upper()}")
 
-    def _mock_fundamentals(self, symbol: str, is_speculative: bool) -> FundamentalSnapshot:
-        from app.services.broker.securities import classify_security
+    def _demo_fundamentals(self, symbol: str) -> FundamentalSnapshot:
+        from app.services.demo.content import demo_fundamentals
 
-        sec_info = classify_security(symbol.upper())
-        snapshot = FundamentalSnapshot(
-            symbol=symbol.upper(),
-            period="TTM",
-            report_date=recent_mock_date(42),
-            revenue_growth_yoy=0.18 if not is_speculative else 0.42,
-            gross_margin=0.62 if not is_speculative else 0.28,
-            operating_margin=0.29 if not is_speculative else -0.65,
-            free_cash_flow=12_000_000_000 if not is_speculative else -80_000_000,
-            cash=78_000_000_000 if not is_speculative else 420_000_000,
-            total_debt=31_000_000_000 if not is_speculative else 18_000_000,
-            pe_forward=28 if not is_speculative else None,
-            ev_sales=9.5 if not is_speculative else 24.0,
-            fcf_yield=0.031 if not is_speculative else None,
-        )
-        sector = sec_info.get("sector", "Unknown")
-        if sector == "Financials":
-            return snapshot.model_copy(
-                update={
-                    "price_to_tangible_book": 1.3,
-                    "return_on_equity": 0.14,
-                    "net_interest_margin": 0.032,
-                }
-            )
-        if sector == "Real Estate":
-            return snapshot.model_copy(update={"ffo_per_share": 4.2, "occupancy_rate": 0.96})
-        if sector == "Utilities":
-            return snapshot.model_copy(update={"rate_base_growth": 0.03, "allowed_roe": 0.10})
-        return snapshot
+        return demo_fundamentals(symbol)

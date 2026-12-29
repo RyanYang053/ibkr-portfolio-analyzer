@@ -7,10 +7,11 @@ from datetime import date, timedelta
 from threading import Lock
 from typing import Optional
 
+from app.core.paths import writable_data_dir
 from app.schemas.domain import ScoreCalibrationObservation
 from app.services.scoring.calibration import load_calibration_observations, save_calibration_observations
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 PENDING_FILE = os.path.join(DATA_DIR, "score_calibration_pending.json")
 _FILE_LOCK = Lock()
 FORWARD_TRADING_DAYS = 63
@@ -52,9 +53,9 @@ def _save_pending(store: dict[str, list[dict]]) -> None:
 
 
 def _period_total_return(symbol: str, start_date: date, end_date: date, allow_mock: bool) -> Optional[float]:
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
 
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     history = provider.get_historical_prices(symbol.upper(), start_date, end_date, total_return=True)
     closes = {str(item["date"]): float(item["close"]) for item in history if item.get("close")}
     dates = sorted(closes)

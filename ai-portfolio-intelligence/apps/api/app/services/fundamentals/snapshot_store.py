@@ -8,9 +8,10 @@ from threading import Lock
 from typing import Optional
 
 from app.core.config import settings
+from app.core.paths import writable_data_dir
 from app.schemas.domain import FundamentalSnapshot, FundamentalSnapshotRecord
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 _FILE_LOCK = Lock()
 _STATE_NAMESPACE = "fundamental_snapshots"
 

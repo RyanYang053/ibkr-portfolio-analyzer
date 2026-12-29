@@ -116,6 +116,18 @@ def get_exchange_rate_quote(from_curr: str, to_curr: str) -> FxQuote:
 
     pair = (from_curr.upper(), to_curr.upper())
     now = datetime.now(timezone.utc)
+    if settings.broker_mode == "mock_ibkr_readonly":
+        from app.services.demo.market import demo_fx_rate
+
+        rate = demo_fx_rate(pair[0], pair[1], now.date())
+        return FxQuote(rate=rate, source="demo_fx", observed_at=now, expires_at=now + timedelta(days=1))
+    if settings.broker_mode == "flex_readonly":
+        # Values must tie out to IBKR's statement, so use the rate it was struck at.
+        from app.services.broker.flex_store import statement_fx_quote
+
+        booked = statement_fx_quote(pair[0], pair[1])
+        if booked is not None:
+            return FxQuote(rate=booked, source="ibkr_flex", observed_at=now, expires_at=now + timedelta(days=1))
 
     with _fx_cache_lock:
         cached = _fx_cache.get(pair)
@@ -349,7 +361,12 @@ class IBKRReadOnlyAdapter(BrokerAdapter):
             for idx, (item, symbol, sec_type, quantity, avg_cost, market_price, market_value, currency) in enumerate(positions_data):
                 contract = item.contract
                 from app.services.broker.securities import classify_security
-                sec_info = classify_security(symbol, sec_type)
+                sec_info = classify_security(
+                    symbol,
+                    sec_type,
+                    currency=currency,
+                    exchange=getattr(contract, "primaryExchange", "") or None,
+                )
                 multiplier = float(getattr(contract, "multiplier", 1) or 1)
 
                 if market_price > 0:
@@ -469,6 +486,7 @@ class IBKRReadOnlyAdapter(BrokerAdapter):
                         action=action,
                         quantity=quantity,
                         price=price,
+                        multiplier=multiplier,
                         commission=commission,
                         currency=currency,
                         source="ibkr_readonly",

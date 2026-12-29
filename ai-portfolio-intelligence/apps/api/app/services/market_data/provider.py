@@ -1,24 +1,31 @@
+"""Market data for the analytics: public quotes in normal use, synthetic data in demo mode."""
+
 from __future__ import annotations
 
-import sys
 from datetime import date, timedelta
 from typing import Any
 
 from app.core.config import settings
 
 
-class MockMarketDataProvider:
+def synthetic_data_enabled() -> bool:
+    return settings.broker_mode == "mock_ibkr_readonly" or settings.allow_synthetic_market_data
+
+
+class MarketDataProvider:
+    """``allow_mock=True`` serves only the synthetic demo market and never touches the network."""
+
     def __init__(self, allow_mock: bool | None = None) -> None:
-        self.allow_mock = (
-            allow_mock
-            if allow_mock is not None
-            else settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
-        )
+        self.allow_mock = synthetic_data_enabled() if allow_mock is None else allow_mock
 
     def get_latest_price(self, symbol: str) -> float:
-        from app.services.broker.mock_ibkr import MOCK_LOTS
-        if self.allow_mock and symbol.upper() in MOCK_LOTS:
-            return MOCK_LOTS[symbol.upper()][2]
+        if self.allow_mock:
+            from app.services.demo.market import close_on, last_session
+
+            price = close_on(symbol, last_session())
+            if price is None:
+                raise KeyError(f"No demo price for {symbol.upper()}")
+            return price
 
         import httpx
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.upper()}"
@@ -35,8 +42,6 @@ class MockMarketDataProvider:
         except Exception as exc:
             raise RuntimeError(f"Live market price unavailable for {symbol.upper()}") from exc
 
-        if self.allow_mock and symbol.upper() in MOCK_LOTS:
-            return MOCK_LOTS[symbol.upper()][2]
         raise RuntimeError(f"Live market price unavailable for {symbol.upper()}")
 
     def get_historical_prices(
@@ -92,32 +97,9 @@ class MockMarketDataProvider:
                 raise RuntimeError(f"Live price history unavailable for {symbol.upper()}") from exc
             raise RuntimeError(f"Live price history unavailable for {symbol.upper()}")
 
-        # Deterministic demo/test data is available only when explicitly enabled.
-        from app.services.broker.mock_ibkr import MOCK_LOTS
+        from app.services.demo.market import price_history
 
-        symbol_upper = symbol.upper()
-        extended_mock_symbols = {"VLUE", "MTUM", "USMV", "JPM", "AAPL", "XLK", "XLF", "XLY", "XLP", "XLC", "XLV", "XLE", "XLI", "XLU", "XLRE", "XLB"}
-        if symbol_upper not in MOCK_LOTS and symbol_upper not in extended_mock_symbols:
-            raise KeyError(f"No mock history for {symbol}")
-
-        lot = MOCK_LOTS.get(symbol_upper)
-        base_close = lot[2] if lot else 100.0 + (sum(ord(char) for char in symbol_upper) % 40)
-        days = max((end_date - start_date).days, 220)
-        base = base_close * 0.72
-        prices = []
-        for index in range(days):
-            close = base + index * (base_close - base) / max(days - 1, 1)
-            prices.append(
-                {
-                    "date": (start_date + timedelta(days=index)).isoformat(),
-                    "close": round(close, 2),
-                    "high": round(close * 1.01, 2),
-                    "low": round(close * 0.99, 2),
-                    "volume": 50_000 + (sum(ord(char) for char in symbol_upper) % 10_000),
-                    "source": "mock_market_data",
-                }
-            )
-        return prices
+        return price_history(symbol, start_date, end_date, total_return=total_return)
 
     def get_recent_news(self, symbol: str) -> list[dict[str, Any]]:
         if not self.allow_mock:
@@ -148,17 +130,9 @@ class MockMarketDataProvider:
                 raise RuntimeError(f"Live news unavailable for {symbol.upper()}") from exc
             raise RuntimeError(f"Live news unavailable for {symbol.upper()}")
 
-        # Demo/test catalyst data is always labeled as mock.
-        return [
-            {
-                "symbol": symbol.upper(),
-                "title": f"Mock catalyst feed for {symbol.upper()}",
-                "summary": "Live news provider returned mock fallback data.",
-                "link": "https://finance.yahoo.com",
-                "providerPublishTime": 0,
-                "source": "mock_news",
-            }
-        ]
+        from app.services.demo.content import demo_news
+
+        return demo_news(symbol)
 
     def get_chart_data(self, symbol: str, range_str: str = "1y", interval_str: str = "1d") -> list[dict[str, float | str]]:
         if not self.allow_mock:
@@ -206,37 +180,11 @@ class MockMarketDataProvider:
                 raise RuntimeError(f"Live chart data unavailable for {symbol.upper()}") from exc
             raise RuntimeError(f"Live chart data unavailable for {symbol.upper()}")
 
-        # Deterministic demo/test chart data.
-        from app.services.broker.mock_ibkr import MOCK_LOTS
-        base_price = 100.0
-        if symbol.upper() in MOCK_LOTS:
-            base_price = MOCK_LOTS[symbol.upper()][2]
-        
-        # Determine number of items based on range
-        items_count = 24 if range_str == "1d" else 30 if range_str == "1mo" else 90 if range_str == "3mo" else 260
-        prices = []
-        import math
-        from datetime import date, datetime, time, timedelta, timezone
-        end_date = date.today()
-        for i in range(items_count):
-            if range_str == "1d":
-                start_time = datetime.combine(end_date, time(13, 30), tzinfo=timezone.utc)
-                delta = timedelta(hours=6.5)  # 9:30 AM to 4:00 PM EST (6.5 hours)
-                divisor = max(1, items_count - 1)
-                dt = (start_time + delta * (i / divisor)).isoformat()
-            else:
-                dt = (end_date - timedelta(days=items_count - 1 - i)).isoformat()
-            factor = 1.0 + 0.05 * math.sin(i / 10.0) + (i / items_count) * 0.15
-            close = base_price * factor
-            prices.append({
-                "date": dt,
-                "close": round(close, 2),
-                "open": round(close * 0.99, 2),
-                "high": round(close * 1.01, 2),
-                "low": round(close * 0.985, 2),
-                "volume": 50_000 + (sum(ord(char) for char in symbol.upper()) % 10_000),
-                "source": "mock_market_data",
-            })
-        return prices
+        from app.services.demo.market import intraday_chart, last_session, price_history
 
-
+        if range_str == "1d":
+            return intraday_chart(symbol)
+        end = last_session()
+        spans = {"5d": 7, "1mo": 31, "3mo": 92, "6mo": 183, "ytd": (end - date(end.year - 1, 12, 31)).days, "1y": 366,
+                 "2y": 731, "5y": 1827, "max": 3650}
+        return price_history(symbol, end - timedelta(days=spans.get(range_str, 366)), end)

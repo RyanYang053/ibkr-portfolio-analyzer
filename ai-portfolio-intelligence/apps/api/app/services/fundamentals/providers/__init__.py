@@ -1,22 +1,20 @@
 from __future__ import annotations
 
-import sys
-
-from app.core.config import settings
+from app.services.market_data.provider import synthetic_data_enabled
 
 
 def get_fundamental_provider(allow_mock: bool | None = None):
-    from app.services.fundamentals.mock_provider import MockFundamentalProvider
+    from app.services.fundamentals.provider import FundamentalProvider
 
     if allow_mock is None:
-        allow_mock = settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
-    return MockFundamentalProvider(allow_mock=allow_mock)
+        allow_mock = synthetic_data_enabled()
+    return FundamentalProvider(allow_mock=allow_mock)
 
 
 def fetch_point_in_time_fundamentals(symbol: str, *, allow_mock: bool | None = None) -> dict | None:
     """Return EDGAR-backed fundamentals when configured; otherwise use the mock provider."""
     if allow_mock is None:
-        allow_mock = settings.broker_mode == "mock_ibkr_readonly" or "pytest" in sys.modules
+        allow_mock = synthetic_data_enabled()
     if not allow_mock:
         from app.services.fundamentals.providers.edgar_provider import fetch_edgar_fundamental_snapshot
 

@@ -41,9 +41,10 @@ class AccountSummary(BaseModel):
     account_id: str
     net_liquidation: float
     cash: float
-    buying_power: float
-    margin_requirement: float
-    excess_liquidity: float
+    # None when the source has no margin data (Flex reports), never a stand-in zero.
+    buying_power: Optional[float] = None
+    margin_requirement: Optional[float] = None
+    excess_liquidity: Optional[float] = None
     total_unrealized_pnl: float
     total_realized_pnl: float
     base_currency: str
@@ -108,6 +109,8 @@ class Transaction(BaseModel):
     ]
     quantity: float = 0.0
     price: float = 0.0
+    # Units per contract: 100 for US equity options, 1 for shares.
+    multiplier: float = 1.0
     commission: float = 0.0
     currency: str
     fx_rate: Optional[float] = None
@@ -159,7 +162,9 @@ class PortfolioRisk(BaseModel):
     top_5_concentration: float
     herfindahl_concentration_score: float
     herfindahl_concentration_label: str
-    margin_usage_percent: float
+    margin_usage_percent: Optional[float] = None
+    gross_exposure_percent: float = 0.0
+    net_exposure_percent: float = 0.0
     alerts: list[Alert]
     data_timestamp: datetime
 

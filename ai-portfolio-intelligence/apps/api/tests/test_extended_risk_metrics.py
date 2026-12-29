@@ -44,11 +44,19 @@ def test_pain_index_and_cdar():
 
 
 def test_capture_ratios():
-    assert em.up_capture(RETURNS, BENCHMARK) == pytest.approx(0.17832 / 0.112616, rel=1e-6)
-    assert em.down_capture(RETURNS, BENCHMARK) == pytest.approx((-0.069) / (-0.0688), rel=1e-6)
-    assert em.up_down_capture(RETURNS, BENCHMARK) == pytest.approx(
-        (0.17832 / 0.112616) / ((-0.069) / (-0.0688)), rel=1e-6
-    )
+    # Geometric mean per session on the benchmark's up (3) and down (2) sessions.
+    up = (1.17832 ** (1 / 3) - 1) / (1.112616 ** (1 / 3) - 1)
+    down = ((1 - 0.069) ** (1 / 2) - 1) / ((1 - 0.0688) ** (1 / 2) - 1)
+    assert em.up_capture(RETURNS, BENCHMARK) == pytest.approx(up, rel=1e-6)
+    assert em.down_capture(RETURNS, BENCHMARK) == pytest.approx(down, rel=1e-6)
+    assert em.up_down_capture(RETURNS, BENCHMARK) == pytest.approx(up / down, rel=1e-6)
+
+
+def test_capture_of_a_scaled_benchmark_does_not_explode_with_sample_size():
+    benchmark = [0.01, -0.01] * 400
+    portfolio = [0.9 * value for value in benchmark]
+    assert em.up_capture(portfolio, benchmark) == pytest.approx(0.9, abs=0.002)
+    assert em.down_capture(portfolio, benchmark) == pytest.approx(0.9, abs=0.002)
 
 
 def test_batting_average():

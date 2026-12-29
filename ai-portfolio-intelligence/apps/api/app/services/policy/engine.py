@@ -6,9 +6,10 @@ import os
 from collections import defaultdict
 from typing import Any, Callable
 
+from app.core.paths import writable_data_dir
 from app.schemas.domain import InvestmentPolicyStatement, Position
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 POLICY_FILE = os.path.join(DATA_DIR, "portfolio_policy.json")
 
 DEFAULT_POLICY = {

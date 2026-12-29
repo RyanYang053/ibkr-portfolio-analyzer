@@ -67,12 +67,12 @@ def extract_risk_metrics(risk_payload: dict[str, Any] | None) -> dict[str, float
 def load_fundamentals_for_symbol(symbol: str, *, as_of: date | None = None) -> dict[str, Any] | None:
     """Load fundamentals for Decision Center lenses; prefer live Yahoo, then PIT/EDGAR."""
     as_of = as_of or date.today()
-    # Live Yahoo (same path as /stocks/{symbol}/fundamentals) first — PIT/EDGAR snapshots
+    # The default provider (same path as /stocks/{symbol}/fundamentals) first — PIT/EDGAR snapshots
     # are often sparse and previously caused every lens to withhold.
     try:
         from app.services.fundamentals.providers import get_fundamental_provider
 
-        snapshot = get_fundamental_provider(allow_mock=False).get_fundamentals(symbol.upper())
+        snapshot = get_fundamental_provider().get_fundamentals(symbol.upper())
         if snapshot is not None:
             return snapshot.model_dump()
     except Exception:

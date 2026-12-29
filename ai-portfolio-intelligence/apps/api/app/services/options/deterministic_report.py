@@ -10,6 +10,7 @@ from app.services.options.engine import (
     calculate_cash_secured_put_metrics,
     calculate_covered_call_metrics,
     evaluate_strategy_eligibility,
+    probability_beyond,
 )
 
 
@@ -95,7 +96,10 @@ def _strategy_payload(
         "max_profit": metrics["max_profit"],
         "max_loss": metrics["max_loss"],
         "breakeven": metrics["breakeven"],
-        "probability_of_profit": None,
+        # Covered calls and cash-secured puts both profit above their breakeven.
+        "probability_of_profit": probability_beyond(
+            position.market_price, metrics["breakeven"], contract.implied_volatility, contract.expiration, above=True
+        ),
         "rationale": rationale,
         "eligible": eligible,
         "eligibility_reason": reason,
@@ -174,7 +178,6 @@ def build_deterministic_options_report(
         raise ValueError("options chain is required")
 
     policy = liquidity_policy or (_relaxed_policy_for_demo() if is_demo else OptionLiquidityPolicy())
-    datetime.now(timezone.utc)
     strategies = build_validated_strategy_candidates(
         position,
         chain,
@@ -220,5 +223,8 @@ def build_deterministic_options_report(
     return {
         **base_report,
         "strategies": strategies,
-        "warnings": ["Deterministic strategy economics; narrative explanation omitted without Gemini."],
+        "warnings": [
+            *(["Simulated data — not suitable for trading decisions."] if is_demo else []),
+            "Calculated without an AI model, so there is no narrative explanation.",
+        ],
     }

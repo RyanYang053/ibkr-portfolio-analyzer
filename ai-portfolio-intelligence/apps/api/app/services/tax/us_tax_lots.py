@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import date
 from typing import Callable, Deque, Optional
 
 from app.schemas.domain import Transaction
@@ -26,6 +26,7 @@ class _PendingWashLoss:
     remaining_disallowed: float
     remaining_quantity: float
     realized_index: int
+    long_term: bool = False
 
 
 def _lot_key(txn: Transaction) -> tuple[str, int | None]:
@@ -65,20 +66,40 @@ def _is_long_term(acquired: date, sold: date) -> bool:
     return sold > anniversary
 
 
-def _acquisitions_in_window(
-    acquisitions: list[tuple[date, float]],
+@dataclass
+class _Acquisition:
+    """A purchase and how many of its shares can still serve as wash-sale replacements."""
+
+    acquired_date: date
+    available: float
+
+
+def _claim_replacements(
+    acquisitions: list[_Acquisition],
     sold: date,
+    quantity: float,
     *,
-    exclude_dates: set[date],
+    exclude_date: date,
     window_days: int,
 ) -> list[tuple[date, float]]:
-    start = sold - timedelta(days=window_days)
-    end = sold + timedelta(days=window_days)
-    return [
-        (acq_date, qty)
-        for acq_date, qty in acquisitions
-        if start <= acq_date <= end and acq_date not in exclude_dates
-    ]
+    """Match up to ``quantity`` sold shares with purchases inside the window.
+
+    Each purchased share replaces at most one sold share, so what is claimed here is no
+    longer available to a later sale.
+    """
+    claimed: list[tuple[date, float]] = []
+    for item in acquisitions:
+        if quantity <= 1e-9:
+            break
+        if item.acquired_date == exclude_date or item.available <= 1e-9:
+            continue
+        if abs((item.acquired_date - sold).days) > window_days:
+            continue
+        taken = min(item.available, quantity)
+        item.available -= taken
+        quantity -= taken
+        claimed.append((item.acquired_date, taken))
+    return claimed
 
 
 def _apply_basis_increase(lot: _OpenLot, disallowed: float, quantity: float) -> None:
@@ -100,7 +121,7 @@ def build_us_tax_lot_report(
 ) -> TaxAttributionReport:
     open_lots: dict[tuple[str, int | None], Deque[_OpenLot]] = defaultdict(deque)
     realized: list[RealizedTaxLot] = []
-    acquisitions: dict[tuple[str, int | None], list[tuple[date, float]]] = defaultdict(list)
+    acquisitions: dict[tuple[str, int | None], list[_Acquisition]] = defaultdict(list)
     pending_wash: dict[tuple[str, int | None], list[_PendingWashLoss]] = defaultdict(list)
     fx_status: str | None = None
     methodology_status = "experimental"
@@ -120,7 +141,7 @@ def build_us_tax_lot_report(
                 apply_corporate_action_to_lots(open_lots[key], action, txn)
             continue
         if txn.action == "buy":
-            notional = txn.price + (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
+            notional = txn.price * txn.multiplier + (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
             converted, status = _convert_amount(
                 notional,
                 txn.currency,
@@ -161,10 +182,10 @@ def build_us_tax_lot_report(
                     new_total = round((prior.tax_realized_gain_loss or 0.0) + disallowed, 2)
                     new_st = prior.short_term_gain_loss
                     new_lt = prior.long_term_gain_loss
-                    if (prior.short_term_gain_loss or 0.0) < 0:
-                        new_st = round((prior.short_term_gain_loss or 0.0) + disallowed, 2)
-                    elif (prior.long_term_gain_loss or 0.0) < 0:
+                    if pending.long_term:
                         new_lt = round((prior.long_term_gain_loss or 0.0) + disallowed, 2)
+                    else:
+                        new_st = round((prior.short_term_gain_loss or 0.0) + disallowed, 2)
                     realized[pending.realized_index] = replace(
                         prior,
                         tax_realized_gain_loss=new_total,
@@ -180,7 +201,8 @@ def build_us_tax_lot_report(
             pending_wash[key] = still_pending
             if deferred_into_buy > 0 and buy_qty > 0:
                 cost_basis += deferred_into_buy / buy_qty
-            acquisitions[key].append((txn.trade_date, buy_qty))
+            # Shares that replaced an earlier sale cannot replace a later one as well.
+            acquisitions[key].append(_Acquisition(txn.trade_date, remaining_buy_qty))
             open_lots[key].append(
                 _OpenLot(
                     quantity=buy_qty,
@@ -195,7 +217,7 @@ def build_us_tax_lot_report(
             continue
         emit_realized = period_start is None or txn.trade_date >= period_start
         remaining = abs(txn.quantity)
-        proceeds_per_share_native = txn.price - (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
+        proceeds_per_share_native = txn.price * txn.multiplier - (txn.commission / abs(txn.quantity) if txn.quantity else 0.0)
         proceeds_per_share, status = _convert_amount(
             proceeds_per_share_native,
             txn.currency,
@@ -218,7 +240,7 @@ def build_us_tax_lot_report(
         max_holding_days = 0
         disallowed_total = 0.0
         wash_sale_blocked = False
-        sold_acquired_dates: set[date] = set()
+        open_losses: list[_PendingWashLoss] = []
 
         while remaining > 1e-9 and open_lots[key]:
             if lot_method == TaxLotMethod.LIFO:
@@ -233,30 +255,42 @@ def build_us_tax_lot_report(
             gain = proceeds - cost
             holding_days = (txn.trade_date - lot.acquired_date).days
             max_holding_days = max(max_holding_days, holding_days)
-            sold_acquired_dates.add(lot.acquired_date)
+            is_long = _is_long_term(lot.acquired_date, txn.trade_date)
 
-            # Pre-sale replacement purchases in the wash window (exclude this lot's acquisition).
-            prior_replacements = _acquisitions_in_window(
-                acquisitions[key],
-                txn.trade_date,
-                exclude_dates={lot.acquired_date},
-                window_days=wash_sale_window_days,
-            )
-            if gain < 0 and prior_replacements:
-                disallowed = -gain
-                gain = 0.0
-                disallowed_total += disallowed
-                wash_sale_blocked = True
-                wash_sale_adjustments += 1
-                # Prefer adding disallowed loss into still-open replacement lots.
-                for open_lot in list(open_lots[key]):
-                    if open_lot.acquired_date == lot.acquired_date:
-                        continue
-                    if abs((open_lot.acquired_date - txn.trade_date).days) <= wash_sale_window_days:
-                        _apply_basis_increase(open_lot, disallowed, open_lot.quantity)
-                        break
+            if gain < 0:
+                # A loss is deferred only for as many shares as were bought back. Purchases
+                # before the sale are matched here; later ones when the buy is processed.
+                loss_per_share = -gain / matched
+                replacements = _claim_replacements(
+                    acquisitions[key],
+                    txn.trade_date,
+                    matched,
+                    exclude_date=lot.acquired_date,
+                    window_days=wash_sale_window_days,
+                )
+                replaced = sum(quantity for _, quantity in replacements)
+                if replaced > 0:
+                    disallowed = loss_per_share * replaced
+                    gain += disallowed
+                    disallowed_total += disallowed
+                    wash_sale_blocked = True
+                    wash_sale_adjustments += 1
+                    for acquired, quantity in replacements:
+                        target = next((item for item in open_lots[key] if item.acquired_date == acquired), None)
+                        if target is not None:
+                            _apply_basis_increase(target, loss_per_share * quantity, target.quantity)
+                if matched - replaced > 1e-9:
+                    open_losses.append(
+                        _PendingWashLoss(
+                            sale_date=txn.trade_date,
+                            remaining_disallowed=loss_per_share * (matched - replaced),
+                            remaining_quantity=matched - replaced,
+                            realized_index=len(realized),
+                            long_term=is_long,
+                        )
+                    )
 
-            if _is_long_term(lot.acquired_date, txn.trade_date):
+            if is_long:
                 long_term += gain
             else:
                 short_term += gain
@@ -274,26 +308,9 @@ def build_us_tax_lot_report(
                     open_lots[key].popleft()
 
         if emit_realized:
-            realized_index = len(realized)
-            economic_loss = round(total_proceeds - total_cost, 2)
             reported_gl = round(short_term + long_term, 2)
-            # If loss remains and no prior replacement, defer until a post-sale repurchase (§1091).
-            unreplaced_loss = 0.0
-            if reported_gl < 0 and not wash_sale_blocked:
-                # May still wash on later repurchase within window.
-                unreplaced_loss = -reported_gl
-                pending_wash[key].append(
-                    _PendingWashLoss(
-                        sale_date=txn.trade_date,
-                        remaining_disallowed=unreplaced_loss,
-                        remaining_quantity=matched_qty,
-                        realized_index=realized_index,
-                    )
-                )
-            elif wash_sale_blocked and disallowed_total > 0 and matched_qty > 0:
-                # Already adjusted into open lots when possible; track residual.
-                pass
-
+            # Losses without a replacement yet can still be washed by a purchase within 30 days.
+            pending_wash[key].extend(open_losses)
             realized.append(
                 RealizedTaxLot(
                     symbol=txn.symbol.upper(),
@@ -311,7 +328,6 @@ def build_us_tax_lot_report(
                     wash_sale_disallowed_loss=round(disallowed_total, 2),
                 )
             )
-            _ = economic_loss, sold_acquired_dates
 
     # Pending wash losses still inside the observation window without a replacement
     # mean the wash outcome is not yet fully known.
@@ -383,7 +399,8 @@ def build_us_tax_lot_report(
         },
         methodology=(
             "US tax-lot output supports FIFO/LIFO/HIFO/specific identification with IRS §1091 "
-            "wash-sale loss deferral into replacement cost basis. "
+            "wash-sale loss deferral into replacement cost basis, limited to the number of shares replaced. "
+            "Holding-period tacking for replacement shares is not applied. "
             "Output remains a filing worksheet until reconciled to broker tax forms."
         ),
         period_start=period_start,

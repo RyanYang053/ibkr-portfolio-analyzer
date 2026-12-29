@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 from app.schemas.domain import Transaction
 from app.services.broker.flex_query import _map_flex_action, _parse_flex_csv, mock_flex_transactions
-from app.services.fundamentals.mock_provider import MockFundamentalProvider
+from app.services.fundamentals.provider import FundamentalProvider
 from app.services.fundamentals.snapshot_store import get_point_in_time_fundamentals, seed_demo_fundamentals_records
 from app.services.portfolio.benchmark_returns import align_benchmark_comparison
 from app.services.portfolio.pnl_tracker import PortfolioPnLSnapshot
@@ -65,7 +65,7 @@ def test_benchmark_alignment_uses_portfolio_dates():
 
 def test_point_in_time_fundamentals_store(tmp_path, monkeypatch):
     monkeypatch.setattr("app.services.fundamentals.snapshot_store.DATA_DIR", str(tmp_path))
-    base = MockFundamentalProvider(allow_mock=True).get_fundamentals("MSFT")
+    base = FundamentalProvider(allow_mock=True).get_fundamentals("MSFT")
     seed_demo_fundamentals_records("MSFT", base)
     snapshot = get_point_in_time_fundamentals("MSFT", date.today(), allow_synthetic_demo=True)
     assert snapshot is not None

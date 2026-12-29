@@ -1,0 +1,207 @@
+"""Each test pins a calculation that used to be wrong, against an independent answer."""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+
+import numpy as np
+import pytest
+
+from app.schemas.domain import Transaction
+from app.services.broker.mock_ibkr import MockIBKRAdapter
+from app.services.broker.securities import classify_security
+from app.services.market_data.symbols import market_symbol
+from app.services.options.engine import probability_beyond
+from app.services.risk.advanced_risk import (
+    _drawdown_analytics,
+    _filtered_historical_simulation,
+    calculate_advanced_risk_metrics,
+)
+from app.services.tax.canadian_acb import build_canadian_acb_report
+from app.services.tax.us_tax_lots import build_us_tax_lot_report
+
+
+def _trade(action: str, day: date, quantity: float, price: float, currency: str = "CAD", **extra) -> Transaction:
+    return Transaction(
+        account_id="A", symbol="XYZ", action=action, trade_date=day, quantity=quantity, price=price,
+        currency=currency, **extra,
+    )
+
+
+# --- risk --------------------------------------------------------------------------
+
+
+def test_risk_contributions_belong_to_their_own_symbol(monkeypatch):
+    """The covariance matrix is sorted by symbol; holdings are sorted by size."""
+    monkeypatch.setattr("app.core.config.settings.broker_mode", "mock_ibkr_readonly")
+    adapter = MockIBKRAdapter()
+    positions = adapter.get_positions("MOCK-001")
+    summary = adapter.get_account_summary("MOCK-001")
+    assert [row.symbol for row in positions] != sorted(row.symbol for row in positions)
+
+    from app.services.risk.history_reconstructor import reconstruct_portfolio_history
+
+    model = reconstruct_portfolio_history(positions, summary, allow_mock=True)
+    assert model is not None
+    symbols = model["modeled_symbols"]
+    returns = np.array([model["asset_returns"][symbol] for symbol in symbols])
+    values = np.array([next(row.market_value for row in positions if row.symbol == symbol) for symbol in symbols])
+    weights = values / values.sum()
+    covariance = np.cov(returns)
+    expected = weights * (covariance @ weights)
+    expected = expected / expected.sum() * 100
+
+    result = calculate_advanced_risk_metrics(positions, summary, [])
+    for symbol, share in zip(symbols, expected, strict=True):
+        assert result.risk_contribution_pct[symbol] == pytest.approx(share, abs=0.1), symbol
+
+
+def test_ulcer_index_uses_each_days_own_drawdown():
+    returns = [0.10, -0.20, 0.10, 0.05, 0.02]
+    equity = np.cumprod(1 + np.array(returns))
+    drawdowns = 1 - equity / np.maximum.accumulate(equity)
+    stats = _drawdown_analytics(returns)
+    assert stats["ulcer_index"] == pytest.approx(math.sqrt(np.mean(drawdowns**2)), abs=1e-12)
+
+
+def test_recovery_runs_from_the_bottom_to_the_old_peak():
+    stats = _drawdown_analytics([0.0, -0.10, -0.10, 0.10, 0.15, 0.01])
+    assert stats["max_drawdown_duration_days"] == 3
+    assert stats["recovery_duration_days"] == 2
+    assert _drawdown_analytics([0.01, -0.10, 0.02])["recovery_duration_days"] is None
+
+
+def test_filtered_historical_simulation_matches_numpy_reference():
+    generator = np.random.default_rng(7)
+    returns = generator.normal(0.0004, np.repeat([0.006, 0.018], 200))
+    variance = np.mean(returns**2)
+    standardized = []
+    for value in returns:
+        standardized.append(value / np.sqrt(variance))
+        variance = 0.94 * variance + 0.06 * value**2
+    losses = np.sort(-np.array(standardized) * np.sqrt(variance))
+    cut = math.ceil(0.95 * len(losses)) - 1
+
+    var, es = _filtered_historical_simulation(list(returns), 1.0)
+    assert var == pytest.approx(losses[cut], abs=1e-12)
+    assert es == pytest.approx(losses[cut:].mean(), abs=1e-12)
+    # A turbulent present must show in the estimate, and the tail mean exceeds the quantile.
+    assert es > var > np.quantile(-returns, 0.95)
+
+
+# --- tax ---------------------------------------------------------------------------
+
+
+def test_acb_counts_sales_made_before_the_reporting_period():
+    rows = [
+        _trade("buy", date(2024, 1, 5), 100, 10),
+        _trade("sell", date(2024, 6, 3), 50, 12),
+        _trade("buy", date(2025, 1, 6), 50, 20),
+        _trade("sell", date(2025, 6, 2), 100, 30),
+    ]
+    report = build_canadian_acb_report("A", rows, period_start=date(2025, 1, 1))
+    # 50 left at 10 plus 50 at 20: ACB 1,500. Proceeds 3,000.
+    assert [lot.tax_realized_gain_loss for lot in report.realized_lots] == [1500.0]
+    assert report.open_lots == []
+
+
+def test_superficial_loss_is_limited_to_shares_bought_back():
+    rows = [
+        _trade("buy", date(2025, 1, 6), 100, 10),
+        _trade("sell", date(2025, 6, 2), 100, 8),
+        _trade("buy", date(2025, 6, 16), 40, 9),
+    ]
+    report = build_canadian_acb_report("A", rows)
+    # min(sold 100, bought 40, held 40) / 100 of the 200 loss is denied and joins the new cost.
+    assert report.realized_lots[0].tax_realized_gain_loss == -120.0
+    assert report.open_lots[0].cost_basis_per_share == pytest.approx((40 * 9 + 80) / 40)
+
+
+def test_superficial_loss_looks_at_day_thirty_not_at_todays_holdings():
+    rows = [
+        _trade("buy", date(2025, 1, 6), 100, 10),
+        _trade("sell", date(2025, 6, 2), 100, 8),
+        _trade("buy", date(2025, 6, 16), 100, 9),
+        _trade("sell", date(2025, 12, 1), 100, 12),
+    ]
+    report = build_canadian_acb_report("A", rows)
+    # The June loss stays denied although everything was sold later; the later gain is
+    # reduced by the same 200: 1,200 - (900 + 200) = 100.
+    assert [lot.tax_realized_gain_loss for lot in report.realized_lots] == [0.0, 100.0]
+    total = sum(lot.tax_realized_gain_loss or 0 for lot in report.realized_lots)
+    assert total == pytest.approx(-100 * 10 + 100 * 8 - 100 * 9 + 100 * 12)
+
+
+def test_wash_sale_defers_only_the_replaced_shares():
+    rows = [
+        _trade("buy", date(2025, 1, 6), 100, 50, "USD"),
+        _trade("sell", date(2025, 6, 2), 100, 40, "USD"),
+        _trade("buy", date(2025, 6, 10), 25, 42, "USD"),
+    ]
+    report = build_us_tax_lot_report("A", rows)
+    lot = report.realized_lots[0]
+    assert lot.wash_sale_disallowed_loss == 250.0
+    assert lot.tax_realized_gain_loss == -750.0
+    assert report.open_lots[0].cost_basis_per_share == pytest.approx(52.0)
+
+
+def test_a_small_purchase_before_the_sale_does_not_disallow_the_whole_loss():
+    rows = [
+        _trade("buy", date(2025, 1, 6), 100, 50, "USD"),
+        _trade("buy", date(2025, 5, 20), 1, 45, "USD"),
+        _trade("sell", date(2025, 6, 2), 100, 40, "USD"),
+    ]
+    report = build_us_tax_lot_report("A", rows)
+    assert report.realized_lots[0].wash_sale_disallowed_loss == 10.0
+    assert report.realized_lots[0].tax_realized_gain_loss == -990.0
+
+
+@pytest.mark.parametrize("build", [build_us_tax_lot_report, build_canadian_acb_report])
+def test_option_contracts_use_their_multiplier(build):
+    currency = "USD" if build is build_us_tax_lot_report else "CAD"
+    rows = [
+        _trade("buy", date(2025, 1, 6), 2, 5.0, currency, multiplier=100),
+        _trade("sell", date(2025, 2, 6), 2, 7.5, currency, multiplier=100),
+    ]
+    assert build("A", rows).realized_lots[0].tax_realized_gain_loss == 500.0
+
+
+# --- instruments -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("symbol", "currency", "exchange", "expected"),
+    [
+        ("AAPL", "USD", "NASDAQ", "AAPL"),
+        ("BRK B", "USD", "NYSE", "BRK-B"),
+        ("CNR", "CAD", "TSE", "CNR.TO"),
+        ("CNR", "USD", "NYSE", "CNR"),
+        ("CNR.TO", "CAD", "TSE", "CNR.TO"),
+        ("TECK.B", "CAD", "TSE", "TECK-B.TO"),
+        ("5", "HKD", "SEHK", "0005.HK"),
+        ("SAP", "EUR", "IBIS", "SAP.DE"),
+        ("VOD", "GBP", "LSE", "VOD.L"),
+    ],
+)
+def test_market_symbol_names_the_listing_that_is_held(symbol, currency, exchange, expected):
+    assert market_symbol(symbol, currency, exchange) == expected
+
+
+def test_reference_data_classifies_ordinary_holdings():
+    assert classify_security("KO")["sector"] == "Consumer Defensive"
+    assert classify_security("BRK B")["sector"] == "Financials"
+    for fund, sector in {"VOO": "Diversified", "BND": "Fixed Income", "GLD": "Commodities", "XLE": "Energy"}.items():
+        info = classify_security(fund)
+        assert (info["is_etf"], info["sector"]) == (True, sector), fund
+    assert classify_security("NOTREAL")["sector"] == "Unknown"
+
+
+def test_probability_of_profit_is_the_risk_neutral_one():
+    today = date(2026, 1, 2)
+    expiry = today + timedelta(days=365)
+    above = probability_beyond(100, 100, 0.20, expiry, above=True, risk_free_rate=0.05, today=today)
+    # d2 = (0.05 - 0.02) / 0.2 = 0.15 -> N(0.15) = 55.96%
+    assert above == pytest.approx(56.0, abs=0.05)
+    below = probability_beyond(100, 100, 0.20, expiry, above=False, risk_free_rate=0.05, today=today)
+    assert above is not None and below is not None and above + below == pytest.approx(100, abs=0.11)

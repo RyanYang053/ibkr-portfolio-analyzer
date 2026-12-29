@@ -81,17 +81,26 @@ def _get_consolidated_summary_and_positions(
         raise broker_not_configured_error(Exception("Failed to get summaries for all accounts"))
 
     base_currency = summaries[0].base_currency.upper()
+    from app.services.portfolio.consolidated import remember_scope
+
+    remember_scope([(item.account_id, item.base_currency.upper()) for item in summaries])
 
     def converted(value: float, currency: str) -> float:
         return value * get_exchange_rate(currency, base_currency)
+
+    def converted_if_known(field: str) -> float | None:
+        values = [(getattr(item, field), item.base_currency) for item in summaries]
+        if any(value is None for value, _ in values):
+            return None
+        return round(sum(converted(value, currency) for value, currency in values), 2)
 
     consolidated_summary = AccountSummary(
         account_id="all",
         net_liquidation=round(sum(converted(item.net_liquidation, item.base_currency) for item in summaries), 2),
         cash=round(sum(converted(item.cash, item.base_currency) for item in summaries), 2),
-        buying_power=round(sum(converted(item.buying_power, item.base_currency) for item in summaries), 2),
-        margin_requirement=round(sum(converted(item.margin_requirement, item.base_currency) for item in summaries), 2),
-        excess_liquidity=round(sum(converted(item.excess_liquidity, item.base_currency) for item in summaries), 2),
+        buying_power=converted_if_known("buying_power"),
+        margin_requirement=converted_if_known("margin_requirement"),
+        excess_liquidity=converted_if_known("excess_liquidity"),
         total_unrealized_pnl=round(
             sum(converted(item.total_unrealized_pnl, item.base_currency) for item in summaries), 2
         ),
@@ -299,11 +308,11 @@ def performance(
 
     from app.core.config import settings
     from app.services.market_data.fx_store import make_transaction_fx_resolver
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.performance_returns import calculate_performance_returns
     from app.services.portfolio.pnl_tracker import get_pnl_history
 
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     history = get_pnl_history(active_id)
     history = sorted(history, key=lambda item: (item.date, item.timestamp))
     latest = history[-1] if history else None
@@ -341,6 +350,70 @@ def performance(
     )
 
 
+@router.get("/performance/report")
+def performance_report(
+    account_id: Optional[str] = None,
+    period: str = "all",
+    benchmark: str = "SPY",
+    adapter: BrokerAdapter = Depends(get_broker_adapter),
+    principal: Principal = Depends(get_current_principal),
+):
+    """Daily series, benchmark, monthly returns, drawdowns and value bridge for charts."""
+    from app.core.config import settings
+    from app.services.broker.flex_store import read_account_record
+    from app.services.market_data.fx_store import make_transaction_fx_resolver
+    from app.services.market_data.provider import synthetic_data_enabled
+    from app.services.portfolio.account_scope import analytics_scope_id
+    from app.services.portfolio.performance_report import PERIODS, build_performance_report
+    from app.services.portfolio.pnl_tracker import get_pnl_history
+    from app.services.portfolio.transaction_store import get_transactions
+
+    if period not in PERIODS:
+        raise HTTPException(status_code=422, detail=f"period must be one of {', '.join(PERIODS)}")
+    summary, _positions = _resolve_account_data(adapter, account_id, principal)
+    active_id = analytics_scope_id(account_id, summary.account_id, adapter)
+    record = read_account_record(active_id)
+    return build_performance_report(
+        active_id,
+        get_pnl_history(active_id),
+        get_transactions(active_id),
+        summary.base_currency,
+        make_transaction_fx_resolver(),
+        period=period,
+        benchmark=benchmark.strip().upper()[:12] or "SPY",
+        allow_mock=synthetic_data_enabled(),
+        risk_free_annual=settings.risk_free_rate_annual,
+        broker_check=(record or {}).get("nav_change"),
+    )
+
+
+@router.get("/income")
+def income_report(
+    account_id: Optional[str] = None,
+    adapter: BrokerAdapter = Depends(get_broker_adapter),
+    principal: Principal = Depends(get_current_principal),
+):
+    """Dividends and interest received, plus expected income at current holdings."""
+    from datetime import date as date_type
+
+    from app.services.market_data.fx_store import make_transaction_fx_resolver
+    from app.services.portfolio.account_scope import analytics_scope_id
+    from app.services.portfolio.income_report import build_income_report
+    from app.services.portfolio.transaction_store import get_transactions
+
+    summary, positions = _resolve_account_data(adapter, account_id, principal)
+    active_id = analytics_scope_id(account_id, summary.account_id, adapter)
+    return build_income_report(
+        active_id,
+        get_transactions(active_id),
+        positions,
+        summary.base_currency,
+        make_transaction_fx_resolver(),
+        lambda currency: get_exchange_rate(currency, summary.base_currency),
+        as_of=min(summary.data_timestamp.date(), date_type.today()),
+    )
+
+
 @router.get("/pnl-decomposition")
 def pnl_decomposition(
     account_id: Optional[str] = None,
@@ -348,13 +421,13 @@ def pnl_decomposition(
     principal: Principal = Depends(get_current_principal),
 ):
     from app.services.market_data.fx_store import make_transaction_fx_resolver
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.pnl_decomposition import calculate_pnl_decomposition
     from app.services.portfolio.pnl_tracker import get_pnl_history
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     history = get_pnl_history(active_id)
     result = calculate_pnl_decomposition(
         active_id,
@@ -373,13 +446,13 @@ def reconciliation(
     principal: Principal = Depends(get_current_principal),
 ):
     from app.services.market_data.fx_store import make_transaction_fx_resolver
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.pnl_decomposition import calculate_pnl_decomposition
     from app.services.portfolio.pnl_tracker import get_pnl_history
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     history = get_pnl_history(active_id)
     decomposition = calculate_pnl_decomposition(
         active_id,
@@ -420,7 +493,7 @@ def research_context(
     from app.services.attribution.engine import calculate_performance_attribution
     from app.services.market_data.fx_store import make_transaction_fx_resolver
     from app.services.policy.engine import get_portfolio_policy
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.performance_returns import calculate_performance_returns
     from app.services.portfolio.pnl_tracker import get_pnl_history
     from app.services.risk.advanced_risk import calculate_advanced_risk_metrics
@@ -428,7 +501,7 @@ def research_context(
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     history = get_pnl_history(active_id)
     allow_mock = settings.broker_mode == "mock_ibkr_readonly"
     performance = calculate_performance_returns(
@@ -514,11 +587,11 @@ def risk(
 
 def _portfolio_research_events(positions: list[Position]) -> list[dict]:
     from app.core.config import settings
-    from app.services.market_data.mock_provider import MockMarketDataProvider
+    from app.services.market_data.provider import MarketDataProvider
     from app.services.research.event_taxonomy import classify_news_event
 
     allow_mock = settings.broker_mode == "mock_ibkr_readonly"
-    provider = MockMarketDataProvider(allow_mock=allow_mock)
+    provider = MarketDataProvider(allow_mock=allow_mock)
     events: list[dict] = []
     for position in positions[:5]:
         try:
@@ -619,13 +692,13 @@ def get_advanced_portfolio_risk(
     adapter: BrokerAdapter = Depends(get_broker_adapter),
     principal: Principal = Depends(get_current_principal),
 ):
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.pnl_tracker import get_pnl_history
     from app.services.risk.advanced_risk import calculate_advanced_risk_metrics
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     history = get_pnl_history(active_id)
     result = calculate_advanced_risk_metrics(account_positions, account_summary, history)
     return prepare_professional_response(result, account_summary, account_positions, validation)
@@ -639,12 +712,12 @@ def get_portfolio_attribution(
 ):
     from app.services.attribution.engine import calculate_performance_attribution
     from app.services.market_data.fx_store import make_transaction_fx_resolver
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.pnl_tracker import get_pnl_history
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     history = get_pnl_history(active_id)
     result = calculate_performance_attribution(
         account_positions,
@@ -684,12 +757,12 @@ def ledger_coverage(
     adapter: BrokerAdapter = Depends(get_broker_adapter),
     principal: Principal = Depends(get_current_principal),
 ):
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio.transaction_store import get_ledger_coverage
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     require_analytics_safe(validate_portfolio_snapshot(account_summary, account_positions))
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     coverage = get_ledger_coverage(active_id)
     if coverage is None:
         return {
@@ -812,13 +885,13 @@ def rebalance_proposal(
     principal: Principal = Depends(get_current_principal),
 ):
     from app.services.policy.engine import get_portfolio_policy
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio_construction.engine import generate_rebalance_proposal
     from app.services.suitability.engine import get_investor_profile
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     policy = get_portfolio_policy(active_id, user_id=tenant_user_id(principal))
     profile = get_investor_profile(active_id, user_id=tenant_user_id(principal))
     result = generate_rebalance_proposal(account_positions, account_summary, policy, profile)
@@ -833,13 +906,13 @@ def optimize_portfolio(
     principal: Principal = Depends(get_current_principal),
 ):
     from app.services.policy.engine import get_portfolio_policy
-    from app.services.portfolio.account_scope import require_single_account_id
+    from app.services.portfolio.account_scope import analytics_scope_id
     from app.services.portfolio_construction.optimizer import generate_portfolio_optimization
     from app.services.suitability.engine import get_investor_profile
 
     account_summary, account_positions = _resolve_account_data(adapter, account_id, principal)
     validation = validate_and_gate_snapshot(account_summary, account_positions)
-    active_id = require_single_account_id(account_id, account_summary.account_id, adapter)
+    active_id = analytics_scope_id(account_id, account_summary.account_id, adapter)
     policy = get_portfolio_policy(active_id, user_id=tenant_user_id(principal))
     profile = get_investor_profile(active_id, user_id=tenant_user_id(principal))
     result = generate_portfolio_optimization(

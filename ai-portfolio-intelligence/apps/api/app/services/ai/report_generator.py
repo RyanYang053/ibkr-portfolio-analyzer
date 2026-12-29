@@ -18,7 +18,8 @@ from app.services.ai.prompt_templates import (
 from app.services.ai.structured_outputs import build_claim, build_structured_stock_context, evaluate_confidence_limits
 from app.services.decision_center.ai_outcome_enforcement import enforce_authoritative_outcome
 from app.services.fundamentals.providers import get_fundamental_provider
-from app.services.market_data.mock_provider import MockMarketDataProvider
+from app.services.market_data.provider import MarketDataProvider, synthetic_data_enabled
+from app.services.market_data.symbols import position_market_symbol
 from app.services.provenance import build_report_provenance
 from app.services.risk.portfolio_risk import analyze_portfolio_risk
 from app.services.scoring.decision_engine import build_recommendation
@@ -585,11 +586,11 @@ def _sanitize_ai_report(
 
 
 def _build_context(position: Position, score, recommendation, *, user_id: str = "local-dev") -> dict[str, Any]:
-    import sys
-    allow_mock = (settings.broker_mode == "mock_ibkr_readonly") or ("pytest" in sys.modules)
+    allow_mock = synthetic_data_enabled()
+    market_ticker = position_market_symbol(position)
 
     try:
-        fundamentals = get_fundamental_provider(allow_mock=allow_mock).get_fundamentals(position.symbol)
+        fundamentals = get_fundamental_provider(allow_mock=allow_mock).get_fundamentals(market_ticker)
     except Exception:
         fundamentals = None
     valuation = (
@@ -609,8 +610,8 @@ def _build_context(position: Position, score, recommendation, *, user_id: str = 
 
             end_date = utc_now().date()
             start_date = end_date - timedelta(days=500)
-            history = MockMarketDataProvider(allow_mock=allow_mock).get_historical_prices(
-                position.symbol,
+            history = MarketDataProvider(allow_mock=allow_mock).get_historical_prices(
+                market_ticker,
                 start_date,
                 end_date,
             )
@@ -620,7 +621,7 @@ def _build_context(position: Position, score, recommendation, *, user_id: str = 
         except Exception:
             technicals = None
     try:
-        catalysts = MockMarketDataProvider(allow_mock=allow_mock).get_recent_news(position.symbol)
+        catalysts = MarketDataProvider(allow_mock=allow_mock).get_recent_news(market_ticker)
     except Exception:
         catalysts = None
     return build_structured_stock_context(
@@ -716,6 +717,7 @@ def generate_options_strategy_report(
         calculate_covered_call_metrics,
         evaluate_strategy_eligibility,
         generate_mock_options_chain,
+        probability_beyond,
     )
     gemini = client or GeminiClient()
     score_rec = build_recommendation(position)
@@ -1009,7 +1011,14 @@ def generate_options_strategy_report(
                 "max_profit": max_profit,
                 "max_loss": max_loss,
                 "breakeven": breakeven,
-                "probability_of_profit": (main_contract.open_interest % 25 + 50) if is_demo else None,
+                "probability_of_profit": probability_beyond(
+                    position.market_price,
+                    breakeven,
+                    main_contract.implied_volatility,
+                    main_contract.expiration,
+                    # A long put or put spread profits below its breakeven, everything else above.
+                    above=main_contract.right == "C" or "cash-secured put" in strat_name_lower,
+                ),
                 "rationale": strat.get("rationale", ""),
                 "eligible": eligible,
                 "eligibility_reason": eligibility_reason
@@ -1136,7 +1145,7 @@ def _fallback_options_report(symbol: str, price: float, error_msg: str, is_live_
                 "max_profit": f"${premium * 100:.2f} (premium) + ${(strike - price) * 100:.2f} (upside cap)" if strike > price else f"${premium * 100:.2f}",
                 "max_loss": f"${(price - premium) * 100:.2f} (stock drops to zero)",
                 "breakeven": round(price - premium, 2),
-                "probability_of_profit": 68 if is_mock_fallback else None,
+                "probability_of_profit": None,
                 "rationale": f"Simulated Covered Call strategy candidate due to live API fallback: {error_msg}.",
                 "eligible": False,
                 "eligibility_reason": "Ineligible for Covered Call: You own 0 shares. (minimum 100 shares required)"

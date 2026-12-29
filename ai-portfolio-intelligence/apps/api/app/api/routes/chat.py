@@ -16,7 +16,7 @@ from app.services.ai.client import GeminiClient
 from app.services.broker.base import BrokerAdapter
 from app.services.broker.securities import classify_security
 from app.services.fundamentals.providers import get_fundamental_provider
-from app.services.market_data.mock_provider import MockMarketDataProvider
+from app.services.market_data.provider import MarketDataProvider, synthetic_data_enabled
 from app.services.portfolio.account_scope import find_portfolio_position
 from app.services.technicals.indicators import calculate_technical_indicators
 from app.services.tenant_scope import tenant_user_id
@@ -49,14 +49,12 @@ def _get_stock_context(
     sym = symbol.upper().strip()
 
     position = find_portfolio_position(sym, adapter, authorized_account_id)
-
-    import sys
-    allow_mock = (settings.broker_mode == "mock_ibkr_readonly") or ("pytest" in sys.modules)
+    allow_mock = synthetic_data_enabled()
 
     if position is None:
         sec_info = classify_security(sym)
         try:
-            price = MockMarketDataProvider(allow_mock=allow_mock).get_latest_price(sym)
+            price = MarketDataProvider(allow_mock=allow_mock).get_latest_price(sym)
         except Exception as exc:
             if not allow_mock:
                 raise RuntimeError(f"Stock price not found for {sym}: {exc}") from exc
@@ -93,7 +91,7 @@ def _get_stock_context(
     # 3. Fetch technicals
     technicals = None
     try:
-        history = MockMarketDataProvider(allow_mock=allow_mock).get_historical_prices(sym, date.today() - timedelta(days=260), date.today())
+        history = MarketDataProvider(allow_mock=allow_mock).get_historical_prices(sym, date.today() - timedelta(days=260), date.today())
         closes = [item["close"] for item in history]
         if len(closes) >= 200:
             indicators = calculate_technical_indicators(sym, closes)
@@ -108,7 +106,7 @@ def _get_stock_context(
     # 4. Fetch news
     news = []
     try:
-        news_data = MockMarketDataProvider(allow_mock=allow_mock).get_recent_news(sym)
+        news_data = MarketDataProvider(allow_mock=allow_mock).get_recent_news(sym)
         news = [
             {"title": item["title"], "publisher": item.get("source", "Yahoo Finance")}
             for item in news_data[:3]
@@ -322,7 +320,6 @@ def chat(
             "reason": str(exc),
         }
 
-    from app.core.config import settings
     is_demo = (settings.broker_mode == "mock_ibkr_readonly")
     is_live_portfolio = not is_demo and portfolio_context.get("status") == "available"
     

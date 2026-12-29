@@ -8,6 +8,7 @@ from app.core.audit import log_audit_action
 from app.core.config import settings
 from app.schemas.domain import utc_now
 from app.services.broker.base import BrokerAdapter
+from app.services.market_data.provider import synthetic_data_enabled
 from app.services.system_actor import SystemActor
 
 
@@ -65,12 +66,11 @@ def run_scheduled_analysis(
     spy_price = 0.0
     qqq_price = 0.0
     try:
-        import sys
 
-        from app.services.market_data.mock_provider import MockMarketDataProvider
+        from app.services.market_data.provider import MarketDataProvider
 
-        allow_mock = (settings.broker_mode == "mock_ibkr_readonly") or ("pytest" in sys.modules)
-        provider = MockMarketDataProvider(allow_mock=allow_mock)
+        allow_mock = synthetic_data_enabled()
+        provider = MarketDataProvider(allow_mock=allow_mock)
         spy_price = provider.get_latest_price("SPY")
         qqq_price = provider.get_latest_price("QQQ")
     except Exception:

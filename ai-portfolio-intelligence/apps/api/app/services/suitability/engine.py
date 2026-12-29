@@ -1,10 +1,11 @@
 import json
 import os
 
+from app.core.paths import writable_data_dir
 from app.schemas.domain import InvestorProfile, Position, Recommendation
 from app.services.tenant_scope import auth_scoped_defaults_enabled
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+DATA_DIR = writable_data_dir()
 PROFILE_FILE = os.path.join(DATA_DIR, "investor_profile.json")
 
 DEFAULT_PROFILE = {
